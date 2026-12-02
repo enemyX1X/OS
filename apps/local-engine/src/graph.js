@@ -17,13 +17,14 @@ export function normalizeWorkflow(workflow) {
   });
   if (nodes.filter(n => n.type === 'manual_trigger').length !== 1) throw new Error('A workflow needs exactly one Manual trigger');
   const trigger = nodes.find(n => n.type === 'manual_trigger');
+  const legacy = !Array.isArray(workflow.edges);
   const edges = Array.isArray(workflow.edges) ? workflow.edges.map((edge, i) => ({ id: String(edge.id || `edge-${i}`).slice(0, 100), source: String(edge.source || ''), target: String(edge.target || ''), sourceHandle: edge.sourceHandle == null ? null : String(edge.sourceHandle) })) : nodes.slice(1).map((n, i) => ({ id: `legacy-${i}`, source: nodes[i].id, target: n.id, sourceHandle: null }));
   const ids = new Set(nodes.map(n => n.id));
   if (edges.length > 80) throw new Error('A workflow can contain at most 80 connections');
   for (const edge of edges) {
     if (!ids.has(edge.source) || !ids.has(edge.target) || edge.source === edge.target) throw new Error('A connection refers to an invalid node');
     const sourceType = nodes.find(n => n.id === edge.source)?.type;
-    if (sourceType === 'condition' && !['true', 'false'].includes(edge.sourceHandle)) throw new Error('Connect Condition nodes using their True or False output');
+    if (!legacy && sourceType === 'condition' && !['true', 'false'].includes(edge.sourceHandle)) throw new Error('Connect Condition nodes using their True or False output');
     if (sourceType !== 'condition' && edge.sourceHandle) throw new Error('Only Condition nodes have named outputs');
     if (nodes.find(n => n.id === edge.target)?.type === 'manual_trigger') throw new Error('Nothing can connect into the Manual trigger');
   }
@@ -53,13 +54,13 @@ export function normalizeWorkflow(workflow) {
     }
     return false;
   };
-  for (const condition of nodes.filter(n => n.type === 'condition')) {
+  for (const condition of (legacy ? [] : nodes.filter(n => n.type === 'condition'))) {
     for (const handle of ['true', 'false']) {
       if (!edges.some(e => e.source === condition.id && e.sourceHandle === handle)) throw new Error(`Connect the Condition's ${handle === 'true' ? 'True' : 'False'} output`);
       if (!reachesSave(condition.id, handle)) throw new Error(`The Condition's ${handle === 'true' ? 'True' : 'False'} path must reach Save result`);
     }
   }
-  return { name, nodes, edges };
+  return { name, nodes, edges, legacy };
 }
 
 export function executeGraph(definition, capabilityReader = () => ({ hostname: os.hostname(), platform: process.platform })) {
@@ -86,7 +87,7 @@ export function executeGraph(definition, capabilityReader = () => ({ hostname: o
     trace.push({ nodeId: id, type: node.type, status: 'success', detail, output: value });
     const next = outgoing.get(id) || [];
     for (const edge of next) {
-      if (node.type === 'condition' && edge.sourceHandle !== selected) continue;
+      if (node.type === 'condition' && !definition.legacy && edge.sourceHandle !== selected) continue;
       if (edge.sourceHandle == null || node.type === 'condition') { values.set(edge.target, value); queue.push(edge.target); }
     }
   }
