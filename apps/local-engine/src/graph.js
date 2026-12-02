@@ -18,6 +18,7 @@ export function normalizeWorkflow(workflow) {
   if (nodes.filter(n => n.type === 'manual_trigger').length !== 1) throw new Error('A workflow needs exactly one Manual trigger');
   const trigger = nodes.find(n => n.type === 'manual_trigger');
   const legacy = !Array.isArray(workflow.edges);
+  const legacy = !Array.isArray(workflow.edges);
   const edges = Array.isArray(workflow.edges) ? workflow.edges.map((edge, i) => ({ id: String(edge.id || `edge-${i}`).slice(0, 100), source: String(edge.source || ''), target: String(edge.target || ''), sourceHandle: edge.sourceHandle == null ? null : String(edge.sourceHandle) })) : nodes.slice(1).map((n, i) => ({ id: `legacy-${i}`, source: nodes[i].id, target: n.id, sourceHandle: null }));
   const ids = new Set(nodes.map(n => n.id));
   if (edges.length > 80) throw new Error('A workflow can contain at most 80 connections');
