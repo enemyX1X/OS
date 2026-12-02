@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import WorkflowStudio from './WorkflowStudio';
 import { Activity, ArrowUpRight, Bot, Check, CircleAlert, Cpu, Database, HardDrive, KeyRound, Link2, LockKeyhole, Play, RefreshCw, ShieldCheck, Sparkles, Workflow, Zap } from 'lucide-react';
 
 const ENGINE = import.meta.env.VITE_ENGINE_URL || 'http://127.0.0.1:4317';
@@ -21,6 +22,7 @@ export default function App() {
   const [result,setResult] = useState<any>(null);
   const [history,setHistory] = useState<any[]>([]);
   const [probe,setProbe] = useState(browserProbe());
+  const [view,setView] = useState<'overview'|'builder'>('overview');
 
   const headers = useMemo(()=>({'Content-Type':'application/json','X-AAOS-Token':token}),[token]);
   async function connect() {
@@ -59,13 +61,15 @@ export default function App() {
   }
   useEffect(()=>{ if(token) { /* Pairing is deliberately user initiated. */ } },[]);
   const connected=status==='connected';
+  if (view === 'builder') return <WorkflowStudio onBack={() => setView('overview')} />;
 
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Workflow size={21}/></div><div><b>AAOS</b><small>ADAPTIVE AUTOMATION</small></div></div>
       <div className="workspace"><span className="workspace-dot"/> Personal workspace <span className="chevron">⌄</span></div>
       <div className="nav-label">WORKSPACE</div>
-      <a className="nav active"><Workflow size={17}/> Overview</a>
+      <button className="nav active" onClick={() => setView('overview')}><Workflow size={17}/> Overview</button>
+      <button className="nav" onClick={() => setView('builder')}><Workflow size={17}/> Workflow builder <span className="soon">M2</span></button>
       <a className="nav"><Bot size={17}/> Agent studio <span className="soon">SOON</span></a>
       <a className="nav"><Activity size={17}/> Executions</a>
       <a className="nav"><Database size={17}/> Local data</a>
