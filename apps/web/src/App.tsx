@@ -35,7 +35,7 @@ export default function App() {
       const paired = await fetch(`${ENGINE}/pair`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});
       if (!paired.ok) throw new Error('Pairing failed. Check the token printed by the local engine.');
       localStorage.setItem('aaos-token',token);
-      const [c,h] = await Promise.all([
+      const [c,h,w] = await Promise.all([
         fetch(`${ENGINE}/capabilities`,{headers}),
         fetch(`${ENGINE}/executions`,{headers}),
         fetch(`${ENGINE}/workflows`,{headers})
