@@ -52,3 +52,9 @@ test('supports legacy sequential definitions without explicit edges',()=>{
  assert.equal(graph.edges.length,2);
  assert.deepEqual(executeGraph(graph,()=>({ok:true})).steps.map(s=>s.nodeId),['start','probe','save']);
 });
+
+test('preserves old condition steps as sequential legacy workflows',()=>{
+ const graph=normalizeWorkflow({name:'Old workflow',nodes:[node('start','manual_trigger'),node('check','condition',{contains:'missing'}),node('save','save_result')]});
+ assert.equal(graph.legacy,true);
+ assert.deepEqual(executeGraph(graph,()=>({message:'present'})).steps.map(s=>s.nodeId),['start','check','save']);
+});
