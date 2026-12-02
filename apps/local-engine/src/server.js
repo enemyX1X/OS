@@ -156,7 +156,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { id, name:workflow.name, nodes:workflow.nodes, updatedAt });
     } catch (error) { return json(res, 400, { error:error.message || 'Could not save workflow' }); }
   }
-  const runMatch = url.pathname.match(/^\\/workflows\\/([a-zA-Z0-9_-]{1,80})\\/run$/);
+  const runMatch = url.pathname.match(/^\/workflows\/([a-zA-Z0-9_-]{1,80})\/run$/);
   if (req.method === 'POST' && runMatch) {
     try {
       const row = db.prepare('SELECT name, definition FROM workflows WHERE id = ?').get(runMatch[1]);
