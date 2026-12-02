@@ -1,0 +1,25 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  local-engine-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+        working-directory: apps/local-engine
+      - run: npm test
+        working-directory: apps/local-engine
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+        working-directory: apps/web
+      - run: npm run build
+        working-directory: apps/web

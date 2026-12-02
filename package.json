@@ -1,0 +1,9 @@
+{
+  "name": "adaptive-automation-os",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "npm --prefix apps/local-engine test",
+    "build": "npm --prefix apps/web run build"
+  }
+}
