@@ -95,6 +95,14 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   const url = new URL(req.url, `http://${host}:${port}`);
   if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok:true, service:'aaos-local-engine', version:'0.2.0' });
+  if (req.method === 'POST' && url.pathname === '/pair/auto') {
+    if (!origin || !allowedOrigin(origin)) return json(res, 403, { error:'Automatic pairing requires an approved AAOS web origin.' });
+    try {
+      const body = await readBody(req);
+      if (body.client !== 'aaos-web') return json(res, 400, { error:'Invalid pairing client.' });
+      return json(res, 200, { paired:true, token, engine:'AAOS Local Engine', version:'0.2.0' });
+    } catch { return json(res, 400, { error:'Invalid pairing request.' }); }
+  }
   if (req.method === 'POST' && url.pathname === '/pair') {
     try {
       const body = await readBody(req);
