@@ -19,7 +19,7 @@ export function normalizeWorkflow(workflow) {
   const trigger = nodes.find(n => n.type === 'manual_trigger');
   const legacy = !Array.isArray(workflow.edges);
   const legacy = !Array.isArray(workflow.edges);
-  const edges = Array.isArray(workflow.edges) ? workflow.edges.map((edge, i) => ({ id: String(edge.id || `edge-${i}`).slice(0, 100), source: String(edge.source || ''), target: String(edge.target || ''), sourceHandle: edge.sourceHandle == null ? null : String(edge.sourceHandle) })) : nodes.slice(1).map((n, i) => ({ id: `legacy-${i}`, source: nodes[i].id, target: n.id, sourceHandle: null }));
+  const edges = Array.isArray(workflow.edges) ? workflow.edges.map((edge, i) => ({ id: String(edge.id || `edge-${i}`).slice(0, 100), source: String(edge.source || ''), target: String(edge.target || ''), sourceHandle: edge.sourceHandle == null ? null : String(edge.sourceHandle) })) : nodes.slice(1).flatMap((n, i) => nodes[i].type === 'condition' ? [{ id: `legacy-${i}-true`, source: nodes[i].id, target: n.id, sourceHandle: 'true' }, { id: `legacy-${i}-false`, source: nodes[i].id, target: n.id, sourceHandle: 'false' }] : [{ id: `legacy-${i}`, source: nodes[i].id, target: n.id, sourceHandle: null }]));
   const ids = new Set(nodes.map(n => n.id));
   if (edges.length > 80) throw new Error('A workflow can contain at most 80 connections');
   for (const edge of edges) {
@@ -88,7 +88,7 @@ export function executeGraph(definition, capabilityReader = () => ({ hostname: o
     trace.push({ nodeId: id, type: node.type, status: 'success', detail, output: value });
     const next = outgoing.get(id) || [];
     for (const edge of next) {
-      if (node.type === 'condition' && !definition.legacy && edge.sourceHandle !== selected) continue;
+      if (node.type === 'condition' && (definition.legacy ? edge.sourceHandle !== 'true' : edge.sourceHandle !== selected)) continue;
       if (edge.sourceHandle == null || node.type === 'condition') { values.set(edge.target, value); queue.push(edge.target); }
     }
   }
