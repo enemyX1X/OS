@@ -33,7 +33,8 @@ export default function WorkflowStudio({onBack,initialWorkflowId}:{onBack:()=>vo
  const [edges,setEdges,onEdgesChange]=useEdgesState<Edge>([]);
  const [id,setId]=useState(''),[saved,setSaved]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [result,setResult]=useState<any>(null),[items,setItems]=useState<any[]>([]);
- const [executionView,setExecutionView]=useState(false),[executionHistory,setExecutionHistory]=useState<any[]>([]),[selectedExecution,setSelectedExecution]=useState<any>(null);\n const [librarySearch,setLibrarySearch]=useState('');
+ const [executionView,setExecutionView]=useState(false),[executionHistory,setExecutionHistory]=useState<any[]>([]),[selectedExecution,setSelectedExecution]=useState<any>(null);
+ const [librarySearch,setLibrarySearch]=useState('');
  const headers={'Content-Type':'application/json','X-AAOS-Token':token};
  const onConfig=useCallback((nodeId:string,key:string,value:string)=>{setNodes(ns=>ns.map(n=>n.id===nodeId?{...n,data:{...n.data,config:{...n.data.config,[key]:value}}}:n));setSaved(false);},[setNodes]);
  const initial=useCallback(()=>{const trigger=make('manual_trigger',initialPositions[0].x,initialPositions[0].y,onConfig);const finish=make('save_result',initialPositions[2].x,initialPositions[2].y,onConfig);setNodes([trigger,finish]);setEdges([{id:makeId(),source:trigger.id,target:finish.id,type:'smoothstep',animated:true}]);},[onConfig,setNodes,setEdges]);
