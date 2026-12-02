@@ -7,7 +7,7 @@ const titles:Record<NodeType,string>={manual_trigger:'Manual trigger',read_capab
 const descriptions:Record<NodeType,string>={manual_trigger:'Starts when you press Run',read_capabilities:'Reads local CPU, memory and runtime',text:'Creates text using safe variables',condition:'Checks previous output for text',save_result:'Records output in local SQLite history'};
 const make=(type:NodeType):NodeItem=>({id:crypto.randomUUID(),type,config:type==='text'?{text:'Hello from {{hostname}} on {{platform}}'}:type==='condition'?{contains:'Windows'}:{}});
 const base='http://127.0.0.1:4317';
-export default function WorkflowStudio({onBack}:{onBack:()=>void}) {
+export default function WorkflowStudio({onBack,initialWorkflowId}:{onBack:()=>void;initialWorkflowId?:string}) {
  const [token]=useState(localStorage.getItem('aaos-token')||'');
  const [name,setName]=useState('My first visual workflow');
  const [nodes,setNodes]=useState<NodeItem[]>([make('manual_trigger'),make('read_capabilities'),make('save_result')]);
@@ -21,7 +21,7 @@ export default function WorkflowStudio({onBack}:{onBack:()=>void}) {
  const [executionHistory,setExecutionHistory]=useState<any[]>([]);
  const [selectedExecution,setSelectedExecution]=useState<any>(null);
  const headers={'Content-Type':'application/json','X-AAOS-Token':token};
- useEffect(()=>{if(!token){setNotice('Connect your local engine from Overview first.');return;}fetch(base+'/workflows',{headers:{'X-AAOS-Token':token}}).then(r=>r.ok?r.json():[]).then(setItems).catch(()=>setNotice('Could not load saved workflows.'));},[]);
+ useEffect(()=>{if(!token){setNotice('Connect your local engine from Overview first.');return;}fetch(base+'/workflows',{headers:{'X-AAOS-Token':token}}).then(r=>r.ok?r.json():[]).then(list=>{setItems(list);if(initialWorkflowId){const chosen=list.find((item:any)=>item.id===initialWorkflowId);if(chosen)load(chosen);}}).catch(()=>setNotice('Could not load saved workflows.'));},[]);
  function add(type:NodeType){if(type==='manual_trigger'||type==='save_result')return;const next=[...nodes];next.splice(Math.max(1,next.length-1),0,make(type));setNodes(next);setSaved(false);setResult(null);}
  function patch(nodeId:string,key:string,value:string){setNodes(nodes.map(n=>n.id===nodeId?{...n,config:{...n.config,[key]:value}}:n));setSaved(false);}
  async function save(){setBusy(true);setNotice('');try{const r=await fetch(base+'/workflows',{method:'POST',headers,body:JSON.stringify({id:id||undefined,name,nodes})});const d=await r.json();if(!r.ok)throw Error(d.error||'Save failed');setId(d.id);setSaved(true);setNotice('Saved on your Windows machine.');const list=await fetch(base+'/workflows',{headers:{'X-AAOS-Token':token}});if(list.ok)setItems(await list.json());}catch(e:any){setNotice(e.message);}finally{setBusy(false);}}
