@@ -58,3 +58,29 @@ test('preserves old condition steps as sequential legacy workflows',()=>{
  assert.equal(graph.legacy,true);
  assert.deepEqual(executeGraph(graph,()=>({message:'present'})).steps.map(s=>s.nodeId),['start','check','save']);
 });
+
+
+test('supports the expanded safe data and text node library',()=>{
+ const workflow={name:'Utility nodes',nodes:[
+  node('start','manual_trigger'),node('value','number',{value:'21'}),node('calc','math',{operand:'2'}),
+  node('text','text',{text:'AAOS local'}),node('upper','text_uppercase'),node('length','text_length'),
+  node('save','save_result')
+ ],edges:[edge('start','value'),edge('value','calc'),edge('calc','text'),edge('text','upper'),edge('upper','length'),edge('length','save')]};
+ const result=executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.steps.map(s=>s.type),['manual_trigger','number','math','text','text_uppercase','text_length','save_result']);
+ assert.equal(result.output,9);
+});
+
+test('rejects invalid arithmetic and malformed JSON safely',()=>{
+ const math={name:'Bad math',nodes:[node('start','manual_trigger'),node('value','number',{value:'5'}),node('calc','math',{operand:'0',operation:'divide'}),node('save','save_result')],edges:[edge('start','value'),edge('value','calc'),edge('calc','save')]};
+ assert.throws(()=>executeGraph(normalizeWorkflow(math)),/invalid result/);
+ const json={name:'Bad JSON',nodes:[node('start','manual_trigger'),node('parse','json_parse',{json:'{bad}'}),node('save','save_result')],edges:[edge('start','parse'),edge('parse','save')]};
+ assert.throws(()=>executeGraph(normalizeWorkflow(json)),/JSON input is not valid/);
+});
+
+test('creates timestamps and joins text using safe configured values',()=>{
+ const workflow={name:'Timestamp and join',nodes:[node('start','manual_trigger'),node('clock','current_time'),node('join','join_text',{suffix:'AAOS',separator:' · '}),node('save','save_result')],edges:[edge('start','clock'),edge('clock','join'),edge('join','save')]};
+ const result=executeGraph(normalizeWorkflow(workflow));
+ assert.match(result.steps[1].output.iso,/^\d{4}-\d\d-/);
+ assert.match(result.output,/AAOS$/);
+});
