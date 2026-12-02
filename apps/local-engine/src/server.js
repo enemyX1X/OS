@@ -31,7 +31,7 @@ db.exec(`
 const extraOrigins = (process.env.AAOS_WEB_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean);
 const allowedOrigin = (origin) => {
   if (!origin) return true;
-  if (/^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/.test(origin)) return true;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
   return extraOrigins.includes(origin);
 };
 const json = (res, status, body) => {
