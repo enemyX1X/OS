@@ -3,3 +3,13 @@
 
 /* M2 navigation controls */
 button.nav{border:0;width:100%;text-align:left;background:transparent;cursor:pointer;color:#8493aa}button.nav.active{background:#18283b;color:#e8f5ff}button.nav:focus-visible{outline:2px solid #61d7c0;outline-offset:2px}
+/* Saved workflow selector on overview */
+.workflow-picker-card{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:15px 17px;margin:0 0 12px;background:linear-gradient(120deg,#122235,#101a29);border:1px solid #2b4056;border-radius:10px}
+.workflow-picker-card>b,.workflow-picker-card>div:first-child>b{font-size:11px;color:#e5edf8}
+.workflow-picker-card p{font-size:9px;color:#8999b0;margin:5px 0 0;line-height:1.5}
+.workflow-picker-controls{display:flex;align-items:center;gap:8px;min-width:45%}
+.workflow-picker-controls select{flex:1;min-width:120px;background:#0b1522;color:#e5edf8;border:1px solid #30445b;border-radius:7px;padding:9px;font-size:10px}
+.workflow-picker-controls button{white-space:nowrap}
+.workflow-picker-controls button:disabled{opacity:.45;cursor:not-allowed}
+.workflow-picker-hint{display:block;color:#7e91a8;font-size:9px;margin-top:8px}
+@media(max-width:700px){.workflow-picker-card{align-items:stretch;flex-direction:column}.workflow-picker-controls{min-width:0;flex-direction:column;align-items:stretch}.workflow-picker-controls select,.workflow-picker-controls button{width:100%;justify-content:center}}
