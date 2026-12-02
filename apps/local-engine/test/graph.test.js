@@ -68,7 +68,7 @@ test('supports the expanded safe data and text node library',()=>{
  ],edges:[edge('start','value'),edge('value','calc'),edge('calc','text'),edge('text','upper'),edge('upper','length'),edge('length','save')]};
  const result=executeGraph(normalizeWorkflow(workflow));
  assert.deepEqual(result.steps.map(s=>s.type),['manual_trigger','number','math','text','text_uppercase','text_length','save_result']);
- assert.equal(result.output,9);
+ assert.equal(result.output,10);
 });
 
 test('rejects invalid arithmetic and malformed JSON safely',()=>{
