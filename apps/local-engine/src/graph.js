@@ -41,6 +41,24 @@ export function normalizeWorkflow(workflow) {
   walk(trigger.id);
   if (visited.size !== nodes.length) throw new Error('Every node must be connected to the Manual trigger');
   if (!nodes.some(n => n.type === 'save_result' && visited.has(n.id))) throw new Error('Connect at least one Save result node to the workflow');
+  const saves = new Set(nodes.filter(n => n.type === 'save_result').map(n => n.id));
+  const reachesSave = (start, handle) => {
+    const seen = new Set(), pending = [start];
+    while (pending.length) {
+      const current = pending.pop();
+      if (saves.has(current)) return true;
+      if (seen.has(current)) continue;
+      seen.add(current);
+      edges.filter(e => e.source === current && (current !== start || e.sourceHandle === handle)).forEach(e => pending.push(e.target));
+    }
+    return false;
+  };
+  for (const condition of nodes.filter(n => n.type === 'condition')) {
+    for (const handle of ['true', 'false']) {
+      if (!edges.some(e => e.source === condition.id && e.sourceHandle === handle)) throw new Error(`Connect the Condition's ${handle === 'true' ? 'True' : 'False'} output`);
+      if (!reachesSave(condition.id, handle)) throw new Error(`The Condition's ${handle === 'true' ? 'True' : 'False'} path must reach Save result`);
+    }
+  }
   return { name, nodes, edges };
 }
 
