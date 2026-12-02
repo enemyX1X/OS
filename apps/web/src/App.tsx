@@ -14,6 +14,7 @@ function fmt(bytes:number) { return `${(bytes/1024**3).toFixed(1)} GB`; }
 
 export default function App() {
   const [token,setToken] = useState(localStorage.getItem('aaos-token') || '');
+  const [connecting,setConnecting] = useState(false);
   const [status,setStatus] = useState<Status>('idle');
   const [caps,setCaps] = useState<Capabilities|null>(null);
   const [error,setError] = useState('');
@@ -28,22 +29,25 @@ export default function App() {
 
   const headers = useMemo(()=>({'Content-Type':'application/json','X-AAOS-Token':token}),[token]);
   async function connect() {
-    setError('');
+    setError(''); setConnecting(true);
     try {
       const health = await fetch(`${ENGINE}/health`);
-      if (!health.ok) throw new Error('Local engine did not respond.');
-      const paired = await fetch(`${ENGINE}/pair`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});
-      if (!paired.ok) throw new Error('Pairing failed. Check the token printed by the local engine.');
-      localStorage.setItem('aaos-token',token);
+      if (!health.ok) throw new Error('Local engine did not respond. Start AAOS Local Engine on your Windows PC, then click Connect again.');
+      const paired = await fetch(`${ENGINE}/pair/auto`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client:'aaos-web'})});
+      const pairData = await paired.json();
+      if (!paired.ok || !pairData.token) throw new Error(pairData.error || 'Automatic pairing was refused. Check that this AAOS web origin is allowed by your local engine.');
+      const activeToken = pairData.token;
+      setToken(activeToken); localStorage.setItem('aaos-token',activeToken);
       const [c,h,w] = await Promise.all([
-        fetch(`${ENGINE}/capabilities`,{headers}),
-        fetch(`${ENGINE}/executions`,{headers}),
-        fetch(`${ENGINE}/workflows`,{headers})
+        fetch(`${ENGINE}/capabilities`,{headers:{'X-AAOS-Token':activeToken}}),
+        fetch(`${ENGINE}/executions`,{headers:{'X-AAOS-Token':activeToken}}),
+        fetch(`${ENGINE}/workflows`,{headers:{'X-AAOS-Token':activeToken}})
       ]);
       if (!c.ok || !h.ok || !w.ok) throw new Error('Could not load local engine data.');
       const workflowList=await w.json();
       setCaps(await c.json()); setHistory(await h.json()); setWorkflows(workflowList); setSelectedWorkflowId(workflowList[0]?.id || ''); setStatus('connected');
     } catch(e:any) { setStatus('error'); setError(e.message || 'Could not connect.'); }
+    finally { setConnecting(false); }
   }
   async function refresh() {
     setProbe(browserProbe());
@@ -63,7 +67,7 @@ export default function App() {
     } catch(e:any) { setError(e.message || 'Execution failed'); }
     finally { setRunning(false); }
   }
-  useEffect(()=>{ if(token) { /* Pairing is deliberately user initiated. */ } },[]);
+
   const connected=status==='connected';
   if (view === 'builder') return <WorkflowStudio initialWorkflowId={selectedWorkflowId} onBack={() => setView('overview')} />;
 
@@ -85,8 +89,8 @@ export default function App() {
         <div className="welcome"><div><div className="eyebrow"><Sparkles size={13}/> YOUR PERSONAL AUTOMATION OS</div><h1>Make your machine<br/><em>work smarter.</em></h1><p>Describe what you want to automate. AAOS checks your capabilities, prepares what is missing, and runs locally.</p></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="core"><Zap size={34}/></div><span className="orb o1"><Cpu/></span><span className="orb o2"><Database/></span><span className="orb o3"><Bot/></span></div></div>
         <div className="section-heading"><div><h2>Local environment</h2><p>Connect your private engine to begin.</p></div><button className="ghost" onClick={refresh}><RefreshCw size={15}/> Refresh</button></div>
         {!connected ? <div className="connect-card">
-          <div className="connect-icon"><Link2 size={20}/></div><div className="connect-copy"><h3>Connect your local engine</h3><p>Start the AAOS engine on your computer, then enter the one-time pairing token shown in its terminal.</p>
-          <div className="connect-form"><input value={token} onChange={e=>setToken(e.target.value)} placeholder="Paste local pairing token" type="password"/><button onClick={connect} disabled={!token.trim()}><Link2 size={15}/> Connect engine</button></div>{error&&<div className="error"><CircleAlert size={14}/>{error}</div>}</div>
+          <div className="connect-icon"><Link2 size={20}/></div><div className="connect-copy"><h3>Connect your local engine</h3><p>Connect securely to the AAOS engine running on this computer. No pairing token needs to be copied.</p>
+          <div className="connect-form"><button onClick={connect} disabled={connecting} className="connect-primary"><Link2 size={15}/>{connecting?'Connecting…':'Connect engine'}</button><span className="connect-hint">If the engine is stopped, start it on Windows and try again.</span></div>{error&&<div className="error"><CircleAlert size={14}/>{error}</div>}</div>
         </div> : <div className="connected-banner"><div className="success-icon"><Check/></div><div><b>Local engine paired</b><p>Connected securely to {caps?.hostname || 'your device'} · {caps?.platform}/{caps?.architecture}</p></div><button className="ghost" onClick={()=>{setStatus('idle');setCaps(null);}}>Disconnect</button></div>}
         <div className="section-heading"><div><h2>Capability assessment</h2><p>Signals available to the browser and local runtime.</p></div><span className="live-label"><i/> LIVE READOUT</span></div>
         <div className="metric-grid">
