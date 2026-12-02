@@ -69,7 +69,7 @@ export function executeGraph(definition, capabilityReader = () => ({ hostname: o
     const next = outgoing.get(id) || [];
     for (const edge of next) {
       if (node.type === 'condition' && edge.sourceHandle !== selected) continue;
-      if (edge.sourceHandle == null || node.type === 'condition') queue.push(edge.target);
+      if (edge.sourceHandle == null || node.type === 'condition') { values.set(edge.target, value); queue.push(edge.target); }
     }
   }
   const output = trace.filter(s => s.type === 'save_result').at(-1)?.output ?? trace.at(-1)?.output;
