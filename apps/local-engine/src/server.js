@@ -109,7 +109,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/capabilities') return json(res, 200, capabilities());
   if (req.method === 'GET' && url.pathname === '/workflows') {
     const rows = db.prepare('SELECT id, name, definition, updated_at FROM workflows ORDER BY updated_at DESC').all();
-    return json(res, 200, rows.map(row => ({ id:row.id, name:row.name, nodes:JSON.parse(row.definition).nodes, edges:JSON.parse(row.definition).edges || [], updatedAt:row.updated_at })));
+    return json(res, 200, rows.map(row => { const definition = normalizeWorkflow(JSON.parse(row.definition)); return { id:row.id, name:row.name, nodes:definition.nodes, edges:definition.edges, updatedAt:row.updated_at }; }));
   }
   if (req.method === 'POST' && url.pathname === '/workflows') {
     try {
