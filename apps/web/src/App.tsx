@@ -21,6 +21,8 @@ export default function App() {
   const [running,setRunning] = useState(false);
   const [result,setResult] = useState<any>(null);
   const [history,setHistory] = useState<any[]>([]);
+  const [workflows,setWorkflows] = useState<any[]>([]);
+  const [selectedWorkflowId,setSelectedWorkflowId] = useState('');
   const [probe,setProbe] = useState(browserProbe());
   const [view,setView] = useState<'overview'|'builder'>('overview');
 
@@ -35,10 +37,12 @@ export default function App() {
       localStorage.setItem('aaos-token',token);
       const [c,h] = await Promise.all([
         fetch(`${ENGINE}/capabilities`,{headers}),
-        fetch(`${ENGINE}/executions`,{headers})
+        fetch(`${ENGINE}/executions`,{headers}),
+        fetch(`${ENGINE}/workflows`,{headers})
       ]);
-      if (!c.ok || !h.ok) throw new Error('Could not load local engine data.');
-      setCaps(await c.json()); setHistory(await h.json()); setStatus('connected');
+      if (!c.ok || !h.ok || !w.ok) throw new Error('Could not load local engine data.');
+      const workflowList=await w.json();
+      setCaps(await c.json()); setHistory(await h.json()); setWorkflows(workflowList); setSelectedWorkflowId(workflowList[0]?.id || ''); setStatus('connected');
     } catch(e:any) { setStatus('error'); setError(e.message || 'Could not connect.'); }
   }
   async function refresh() {
@@ -61,7 +65,7 @@ export default function App() {
   }
   useEffect(()=>{ if(token) { /* Pairing is deliberately user initiated. */ } },[]);
   const connected=status==='connected';
-  if (view === 'builder') return <WorkflowStudio onBack={() => setView('overview')} />;
+  if (view === 'builder') return <WorkflowStudio initialWorkflowId={selectedWorkflowId} onBack={() => setView('overview')} />;
 
   return <div className="shell">
     <aside className="sidebar">
@@ -92,6 +96,16 @@ export default function App() {
           <Metric icon={<Database/>} label="Local database" value={connected?'SQLite ready':'Not connected'} note="Stored on this device" />
         </div>
         <div className="section-heading"><div><h2>Build an automation</h2><p>Milestone 1 includes a safe local demo workflow.</p></div><span className="tag">MILESTONE 01</span></div>
+        <div className="workflow-picker-card">
+          <div><b>Choose a saved workflow</b><p>Open a workflow stored in your local engine, or create a new one in Workflow Builder.</p></div>
+          <div className="workflow-picker-controls">
+            <select value={selectedWorkflowId} onChange={e=>setSelectedWorkflowId(e.target.value)} disabled={!connected||workflows.length===0}>
+              {workflows.length===0?<option value="">No saved workflows yet</option>:workflows.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+            <button className="ghost" onClick={()=>setView('builder')} disabled={!connected}>Open workflow builder</button>
+          </div>
+          {connected&&workflows.length===0&&<small className="workflow-picker-hint">Create and save your first workflow in Workflow Builder.</small>}
+        </div>
         <div className="builder-card">
           <div className="builder-top"><div className="builder-symbol"><Workflow/></div><div><b>Try your first local workflow</b><p>This demo reads local runtime capabilities and writes its result to your local execution history.</p></div></div>
           <label>Give this run a name</label><input className="name-input" value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. inventory check"/>
