@@ -1,6 +1,6 @@
 import os from 'node:os';
 
-export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'save_result']);
+export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text']);
 
 export function normalizeWorkflow(workflow) {
   if (!workflow || typeof workflow !== 'object') throw new Error('Workflow definition is required');
@@ -82,7 +82,21 @@ export function executeGraph(definition, capabilityReader = () => ({ hostname: o
       const matched = needle.length === 0 || JSON.stringify(value).toLowerCase().includes(needle.toLowerCase());
       value = { matched, checked: needle }; selected = matched ? 'true' : 'false';
       detail = matched ? 'Condition matched · True path selected' : 'Condition did not match · False path selected';
-    } else if (node.type === 'save_result') detail = 'Output recorded in local execution history';
+    } else if (node.type === 'current_time') { value = { iso: new Date().toISOString(), unixMs: Date.now() }; detail = 'Generated current timestamp on this device'; }
+    else if (node.type === 'number') { const n = Number(node.config.value ?? 0); if (!Number.isFinite(n)) throw new Error('Number node needs a valid finite value'); value = n; detail = 'Created a numeric value'; }
+    else if (node.type === 'math') {
+      const a = Number(value?.value ?? value?.text ?? value), b = Number(node.config.operand ?? 0), op = String(node.config.operation || 'add');
+      if (!Number.isFinite(a) || !Number.isFinite(b)) throw new Error('Math node needs numeric input and operand');
+      const result = op === 'subtract' ? a-b : op === 'multiply' ? a*b : op === 'divide' ? (b===0 ? NaN : a/b) : a+b;
+      if (!Number.isFinite(result)) throw new Error('Math operation produced an invalid result');
+      value = result; detail = 'Calculated ' + op;
+    }
+    else if (node.type === 'json_parse') { const raw = String(node.config.json ?? (typeof value === 'string' ? value : JSON.stringify(value))); try { value = JSON.parse(raw); } catch { throw new Error('JSON input is not valid'); } detail = 'Parsed JSON safely'; }
+    else if (node.type === 'text_uppercase') { const raw = value?.text ?? value; value = String(raw ?? '').toUpperCase(); detail = 'Converted text to uppercase'; }
+    else if (node.type === 'text_lowercase') { const raw = value?.text ?? value; value = String(raw ?? '').toLowerCase(); detail = 'Converted text to lowercase'; }
+    else if (node.type === 'text_length') { const raw = value?.text ?? value; value = String(raw ?? '').length; detail = 'Counted text characters'; }
+    else if (node.type === 'join_text') { const raw = value?.text ?? value; value = [String(raw ?? ''), String(node.config.suffix ?? '')].filter(Boolean).join(String(node.config.separator ?? ' ')); detail = 'Joined text with the configured suffix'; }
+    else if (node.type === 'save_result') detail = 'Output recorded in local execution history';
     values.set(id, value);
     trace.push({ nodeId: id, type: node.type, status: 'success', detail, output: value });
     const next = outgoing.get(id) || [];
