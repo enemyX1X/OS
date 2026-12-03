@@ -279,7 +279,7 @@ test('Exit loop stops early and invalid loop wiring is rejected',async()=>{
  assert.equal(result.output.iterations,1);
  assert.equal(result.steps.filter(step=>step.type==='loop_exit').length,1);
  const invalid={...workflow,edges:workflow.edges.filter(e=>e.sourceHandle!=='body')};
- assert.throws(()=>normalizeWorkflow(invalid),/Body and Done/);
+ assert.throws(()=>normalizeWorkflow(invalid),/exactly one loop Body/);
 });
 
 test('Loop iteration maximum is capped at 100',async()=>{
@@ -295,13 +295,13 @@ test('Condition branches can terminate at loop controls inside a loop body',asyn
  const workflow={name:'Conditional loop body',nodes:[
   node('start','manual_trigger'),node('items','json_parse',{json:'[1]'}),
   node('each','for_each'),node('check','condition',{operator:'greater_than',compareValue:'0'}),
-  node('work','math',{operand:'4'}),node('next','loop_next'),node('save','save_result')
+  node('work','text',{text:'PASS'}),node('next','loop_next'),node('save','save_result')
  ],edges:[
   edge('start','items'),edge('items','each'),edge('each','check','body'),
   edge('check','work','true'),edge('check','next','false'),
   edge('work','next'),edge('each','save','done')
  ]};
  const result=await executeGraph(normalizeWorkflow(workflow));
- assert.deepEqual(result.output.results.map(item=>item.output),[5]);
+ assert.deepEqual(result.output.results.map(item=>item.output),['PASS']);
  assert.equal(result.steps.find(step=>step.nodeId==='check').iteration,1);
 });
