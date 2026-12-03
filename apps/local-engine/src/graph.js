@@ -65,10 +65,32 @@ export function normalizeWorkflow(workflow) {
     }
     return false;
   };
+  const loopBodyIds = new Set();
+  for (const loopNode of nodes.filter(n => n.type === 'for_each' || n.type === 'loop')) {
+    const start = edges.find(e => e.source === loopNode.id && e.sourceHandle === 'body')?.target;
+    const pending = start ? [start] : [];
+    while (pending.length) {
+      const current = pending.pop(); if (loopBodyIds.has(current)) continue;
+      loopBodyIds.add(current);
+      const currentNode = nodes.find(n => n.id === current);
+      if (currentNode?.type === 'loop_next' || currentNode?.type === 'loop_exit') continue;
+      edges.filter(e => e.source === current).forEach(e => pending.push(e.target));
+    }
+  }
+  const reachesLoopControl = (start, handle) => {
+    const seen = new Set(), pending = edges.filter(e => e.source === start && e.sourceHandle === handle).map(e => e.target);
+    while (pending.length) {
+      const current = pending.pop(); if (seen.has(current)) continue; seen.add(current);
+      const currentNode = nodes.find(n => n.id === current);
+      if (currentNode?.type === 'loop_next' || currentNode?.type === 'loop_exit') return true;
+      edges.filter(e => e.source === current).forEach(e => pending.push(e.target));
+    }
+    return false;
+  };
   for (const condition of (legacy ? [] : nodes.filter(n => n.type === 'condition'))) {
     for (const handle of ['true', 'false']) {
       if (!edges.some(e => e.source === condition.id && e.sourceHandle === handle)) throw new Error(`Connect the Condition's ${handle === 'true' ? 'True' : 'False'} output`);
-      if (!reachesSave(condition.id, handle)) throw new Error(`The Condition's ${handle === 'true' ? 'True' : 'False'} path must reach Save result`);
+      if (!reachesSave(condition.id, handle) && !(loopBodyIds.has(condition.id) && reachesLoopControl(condition.id, handle))) throw new Error(`The Condition's ${handle === 'true' ? 'True' : 'False'} path must reach Save result or a loop control node`);
     }
   }
   for (const sw of (legacy ? [] : nodes.filter(n => n.type === 'switch'))) {
@@ -76,7 +98,7 @@ export function normalizeWorkflow(workflow) {
     if (!Array.isArray(cases) || cases.length < 1 || cases.length > 3 || cases.some(item => !item || !Object.hasOwn(item, 'value'))) throw new Error('Switch needs 1 to 3 cases, each with a value');
     for (const handle of [...cases.map((_, i) => 'case' + i), 'default']) {
       if (!edges.some(e => e.source === sw.id && e.sourceHandle === handle)) throw new Error('Connect every configured Switch case and its Default output');
-      if (!reachesSave(sw.id, handle)) throw new Error('Every Switch output must reach Save result');
+      if (!reachesSave(sw.id, handle) && !(loopBodyIds.has(sw.id) && reachesLoopControl(sw.id, handle))) throw new Error('Every Switch output must reach Save result or a loop control node');
     }
   }
   for (const loopNode of (legacy ? [] : nodes.filter(n => n.type === 'for_each' || n.type === 'loop'))) {
@@ -84,7 +106,7 @@ export function normalizeWorkflow(workflow) {
       const count = edges.filter(e => e.source === loopNode.id && e.sourceHandle === handle).length;
       if (count !== 1) throw new Error('Connect exactly one loop Body and one Done output');
     }
-    if (!reachesSave(loopNode.id, 'done')) throw new Error('The loop Done output must reach Save result');
+    if (!reachesSave(loopNode.id, 'done') && !(loopBodyIds.has(loopNode.id) && reachesLoopControl(loopNode.id, 'done'))) throw new Error('The loop Done output must reach Save result or an enclosing loop control node');
     const bodyStart = edges.find(e => e.source === loopNode.id && e.sourceHandle === 'body')?.target;
     const bodySeen = new Set(), pending = bodyStart ? [bodyStart] : []; let hasControl = false;
     while (pending.length) {
