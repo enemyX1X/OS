@@ -108,7 +108,7 @@ const server = http.createServer(async (req, res) => {
       const form=new URLSearchParams({code,client_id:cfg.clientId,client_secret:cfg.clientSecret,redirect_uri:pending.redirectUri,grant_type:'authorization_code'});
       const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form,signal:AbortSignal.timeout(20000)});
       const data=await response.json();if(!response.ok||(provider==='slack'&&!data.ok))throw new Error(data.error||'Token exchange failed');
-      const accessToken=provider==='google'?data.access_token:data.authed_user?.access_token||data.access_token;
+      const accessToken=data.access_token;
       const refreshToken=provider==='google'?data.refresh_token:undefined;
       if(!accessToken)throw new Error('Provider did not return an access token');
       putSecret(provider,{...cfg,accessToken,refreshToken,expiresAt:Date.now()+(data.expires_in||3600)*1000,scopes:provider==='google'?pending.scopes:(data.scope||'').split(','),account:data.email||data.team?.name||'Connected account',team:data.team?.name});
@@ -169,7 +169,7 @@ const server = http.createServer(async (req, res) => {
         else if(provider==='slack'){response=await fetch('https://slack.com/api/auth.test',{headers:{Authorization:'Bearer '+cfg.accessToken}});data=await response.json();if(!data.ok)throw new Error(data.error||'Slack test failed');}
         else if(provider==='openai'){response=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+cfg.apiKey}});data=await response.json();}
         else if(provider==='sqlite'){data={driver:'node:sqlite',status:'available'};}
-        else throw new Error('Database driver connection testing is enabled after database node setup');
+        else if(provider==='postgres'){const cfg=getSecret('postgres');const pg=await import('pg');const client=new pg.Client({connectionString:cfg.connectionString,connectionTimeoutMillis:10000});await client.connect();try{await client.query('SELECT 1');}finally{await client.end();}data={status:'ok'};}else if(provider==='mysql'){const cfg=getSecret('mysql');const mysql=await import('mysql2/promise');const conn=await mysql.createConnection(cfg.connectionString);try{await conn.query('SELECT 1');}finally{await conn.end();}data={status:'ok'};}else throw new Error('Unsupported integration provider');
         if(response&&!response.ok)throw new Error('Connection test returned HTTP '+response.status);
         return json(res,200,{ok:true,account:data.email||data.user||data.team||provider,detail:'Connection test passed'});
       }
