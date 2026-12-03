@@ -289,3 +289,19 @@ test('Loop iteration maximum is capped at 100',async()=>{
  ],edges:[edge('start','loop'),edge('loop','next','body'),edge('loop','save','done')]};
  await assert.rejects(()=>executeGraph(normalizeWorkflow(workflow)),/maximum iterations must be between 1 and 100/);
 });
+
+
+test('Condition branches can terminate at loop controls inside a loop body',async()=>{
+ const workflow={name:'Conditional loop body',nodes:[
+  node('start','manual_trigger'),node('items','json_parse',{json:'[1]'}),
+  node('each','for_each'),node('check','condition',{operator:'greater_than',compareValue:'0'}),
+  node('work','math',{operand:'4'}),node('next','loop_next'),node('save','save_result')
+ ],edges:[
+  edge('start','items'),edge('items','each'),edge('each','check','body'),
+  edge('check','work','true'),edge('check','next','false'),
+  edge('work','next'),edge('each','save','done')
+ ]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.output.results.map(item=>item.output),[5]);
+ assert.equal(result.steps.find(step=>step.nodeId==='check').iteration,1);
+});
