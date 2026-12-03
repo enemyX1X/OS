@@ -94,3 +94,18 @@ test('blocks file traversal outside the workspace',async()=>{
  const workflow={name:'Unsafe path',nodes:[node('start','manual_trigger'),node('read','file_read',{path:'../secrets.txt'}),node('save','save_result')],edges:[edge('start','read'),edge('read','save')]};
  await assert.rejects(()=>executeGraph(normalizeWorkflow(workflow)),/must stay inside/);
 });
+
+test('requires explicit approval before Google Sheets writes',async()=>{
+ const workflow={name:'Sheets approval',nodes:[node('start','manual_trigger'),node('append','gsheets_append',{spreadsheetId:'sheet-id'}),node('save','save_result')],edges:[edge('start','append'),edge('append','save')]};
+ await assert.rejects(()=>executeGraph(normalizeWorkflow(workflow)),/Approve this Google Sheets write/);
+});
+test('requires explicit approval before sending email or Slack messages',async()=>{
+ const email={name:'Email approval',nodes:[node('start','manual_trigger'),node('send','gmail_send',{to:'person@example.com'}),node('save','save_result')],edges:[edge('start','send'),edge('send','save')]};
+ const slack={name:'Slack approval',nodes:[node('start','manual_trigger'),node('send','slack_send',{channel:'C123',text:'Hello'}),node('save','save_result')],edges:[edge('start','send'),edge('send','save')]};
+ await assert.rejects(()=>executeGraph(normalizeWorkflow(email)),/Confirm email sending/);
+ await assert.rejects(()=>executeGraph(normalizeWorkflow(slack)),/Confirm Slack posting/);
+});
+test('requires explicit approval before database write statements',async()=>{
+ const workflow={name:'SQL approval',nodes:[node('start','manual_trigger'),node('query','database_query',{provider:'sqlite',sql:'DELETE FROM records'}),node('save','save_result')],edges:[edge('start','query'),edge('query','save')]};
+ await assert.rejects(()=>executeGraph(normalizeWorkflow(workflow)),/Approve database writes/);
+});
