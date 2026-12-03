@@ -20,6 +20,7 @@ export function normalizeWorkflow(workflow) {
   });
   if (nodes.filter(n => n.type === 'manual_trigger').length !== 1) throw new Error('A workflow needs exactly one Manual trigger');
   const trigger = nodes.find(n => n.type === 'manual_trigger');
+  for (const condition of nodes.filter(n => n.type === 'condition')) validateConditionTree(normalizeConditionTree(condition.config));
   const legacy = !Array.isArray(workflow.edges);
   const edges = Array.isArray(workflow.edges) ? workflow.edges.map((edge, i) => ({ id: String(edge.id || `edge-${i}`).slice(0, 100), source: String(edge.source || ''), target: String(edge.target || ''), sourceHandle: edge.sourceHandle == null ? null : String(edge.sourceHandle) })) : nodes.slice(1).flatMap((n, i) => nodes[i].type === 'condition' ? [{ id: `legacy-${i}-true`, source: nodes[i].id, target: n.id, sourceHandle: 'true' }, { id: `legacy-${i}-false`, source: nodes[i].id, target: n.id, sourceHandle: 'false' }] : [{ id: `legacy-${i}`, source: nodes[i].id, target: n.id, sourceHandle: null }]);
   const ids = new Set(nodes.map(n => n.id));
@@ -191,7 +192,7 @@ function resolveConditionOperand(operand, input, variables) {
     if (!variables.has(String(operand.name || ''))) throw new Error('Condition variable is not set: ' + String(operand.name || ''));
     return readPath(variables.get(String(operand.name)), operand.path);
   }
-  if (operand.source === 'input') return readPath(input, operand.path);
+  if (operand.source === 'input') return operand.path ? readPath(input, operand.path) : (input?.value ?? input?.text ?? input);
   if (operand.source === 'literal') return operand.value;
   throw new Error('Condition operand source must be literal, input or variable');
 }
@@ -242,6 +243,19 @@ function evaluateConditionTree(tree, input, variables, depth=0, evidence=[]) {
   const matched=compareConditionValues(left,right,operator,valueType);
   evidence.push({left,right,operator,valueType,matched,description:`${JSON.stringify(left)} ${operator} ${JSON.stringify(right)} → ${matched?'TRUE':'FALSE'}`});
   return matched;
+}
+function validateConditionTree(tree, depth=0, budget={count:0}) {
+  if(depth>8)throw new Error('Condition groups may be nested up to 8 levels');
+  if(!tree||typeof tree!=='object'||Array.isArray(tree))throw new Error('Condition rules must be a group or comparison object');
+  budget.count++;if(budget.count>50)throw new Error('A Condition node supports at most 50 comparisons and groups');
+  if(tree.type==='group'||Array.isArray(tree.conditions)){
+    if(!['AND','OR'].includes(String(tree.logic||'AND').toUpperCase()))throw new Error('Condition group logic must be AND or OR');
+    if(!Array.isArray(tree.conditions)||tree.conditions.length<1||tree.conditions.length>20)throw new Error('Each condition group must contain 1 to 20 rules');
+    tree.conditions.forEach(child=>validateConditionTree(child,depth+1,budget));return;
+  }
+  if(!CONDITION_OPERATORS.has(String(tree.operator||'equals')))throw new Error('Unsupported condition operator: '+String(tree.operator));
+  if(!['auto','number','text','date','boolean'].includes(String(tree.valueType||'auto')))throw new Error('Condition value type must be auto, number, text, date or boolean');
+  for(const side of ['left','right']){const operand=tree[side];if(!operand||typeof operand!=='object'||!['literal','input','variable'].includes(operand.source))throw new Error('Each condition needs left and right operands with literal, input or variable sources');if(operand.source==='variable'&&!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(operand.name||'')))throw new Error('Condition variable references need a valid variable name');}
 }
 function normalizeConditionTree(config) {
   if(config.rules){let parsed;try{parsed=typeof config.rules==='string'?JSON.parse(config.rules):config.rules;}catch{throw new Error('Condition rules must be valid JSON');}return parsed;}
