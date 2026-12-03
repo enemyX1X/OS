@@ -164,7 +164,7 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
       });
       const rows = value.slice(1).filter(row => Array.isArray(row) && matches(row));
       value = [value[0], ...rows]; detail = 'Filtered ' + (value.length - 1) + ' matching rows from ' + (trace.at(-1)?.output?.length - 1 || 0) + ' input rows';
-    } else if (node.type === 'variable_set') {
+    else if (node.type === 'variable_set') {
       const name=String(node.config.name||'').trim().slice(0,80); if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))throw new Error('Variable name must use letters, numbers and underscores');
       const raw=node.config.value!==undefined&&node.config.value!==''?String(node.config.value):value;
       let next=raw; if(typeof raw==='string'){try{next=JSON.parse(raw);}catch{}}
