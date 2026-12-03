@@ -4,17 +4,77 @@ This milestone adds the first control-flow building blocks to the local graph en
 
 ## Condition
 
-A Condition node evaluates the incoming value and routes execution to exactly one output.
+A Condition node evaluates a typed expression tree and routes execution to exactly one output: **True** or **False**. Older saved workflows using the original `contains`, `compareValue` and `operator` fields remain supported.
 
-Supported comparisons:
+### Groups and nesting
 
-- Contains (default, preserves older workflows)
-- Equals
-- Does not equal
-- Greater than / Less than (numeric)
-- Is empty / Is not empty
+A group has `type: "group"`, `logic: "AND"` or `"OR"`, and a `conditions` array. Groups may contain other groups. Nesting is limited to 8 levels, each group to 20 children, and each Condition node to 50 total groups/comparisons.
 
-For equality and text comparisons, values are compared case-insensitively. Numeric comparisons require finite numeric input.
+### Operands
+
+Each comparison uses a left operand and (except unary checks) a right operand:
+
+- `{"source":"input"}` — incoming value from the previous node; defaults to its `value` or `text` property when present.
+- `{"source":"input","path":"customer.status"}` — safely read a property path from the incoming value.
+- `{"source":"variable","name":"stock"}` — read a named workflow variable.
+- `{"source":"variable","name":"order","path":"status"}` — read a property from a variable.
+- `{"source":"literal","value":10}` — use a literal value (string, number, Boolean or null).
+
+Variables must already have been set by an earlier executed node. Arbitrary code and expression evaluation are not supported.
+
+### Data types and operators
+
+Set `valueType` to `auto`, `number`, `text`, `date` or `boolean`.
+
+- Equality: `equals`, `not_equals`
+- Numeric: `greater_than`, `greater_or_equal`, `less_than`, `less_or_equal`
+- Text: `contains`, `not_contains`, `starts_with`, `ends_with`
+- Date: `before`, `after`, `on_or_before`, `on_or_after`
+- Empty/null: `is_empty`, `is_not_empty`, `is_null`, `is_not_null`
+
+Text comparisons are case-insensitive. Numeric and date comparisons reject invalid values as non-matches. Null and empty are distinct: null means missing or explicit null; empty also includes empty strings, arrays and objects.
+
+### Example: stock below threshold AND status is active OR stock is above reorder point
+
+The following example shows a nested AND group containing an OR group:
+
+```json
+{
+  "type": "group",
+  "logic": "AND",
+  "conditions": [
+    {
+      "left": {"source": "variable", "name": "stock"},
+      "operator": "less_than",
+      "right": {"source": "literal", "value": 10},
+      "valueType": "number"
+    },
+    {
+      "type": "group",
+      "logic": "OR",
+      "conditions": [
+        {
+          "left": {"source": "variable", "name": "status"},
+          "operator": "equals",
+          "right": {"source": "literal", "value": "ACTIVE"},
+          "valueType": "text"
+        },
+        {
+          "left": {"source": "variable", "name": "stock"},
+          "operator": "greater_than",
+          "right": {"source": "variable", "name": "reorderPoint"},
+          "valueType": "number"
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Preview and execution evidence
+
+The node editor displays a live symbolic expression preview before execution. At runtime the engine records each evaluated comparison's resolved left and right values, operator, type and Boolean result. The trace records the overall TRUE/FALSE result and selected branch, and the result panel displays the evidence. All of this runs locally on the user's machine.
+
 
 ## Switch / case
 
