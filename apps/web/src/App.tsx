@@ -88,6 +88,28 @@ export default function App() {
       <section className="content">
         <div className="welcome"><div><div className="eyebrow"><Sparkles size={13}/> YOUR PERSONAL AUTOMATION OS</div><h1>Make your machine<br/><em>work smarter.</em></h1><p>Describe what you want to automate. AAOS checks your capabilities, prepares what is missing, and runs locally.</p></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="core"><Zap size={34}/></div><span className="orb o1"><Cpu/></span><span className="orb o2"><Database/></span><span className="orb o3"><Bot/></span></div></div>
         <div className="section-heading"><div><h2>Local environment</h2><p>Connect your private engine to begin.</p></div><button className="ghost" onClick={refresh}><RefreshCw size={15}/> Refresh</button></div>
+        <div className="aaos-start-card">
+          <div className="aaos-start-copy">
+            <span className="aaos-start-kicker"><span/> WINDOWS QUICK LAUNCH</span>
+            <h3>Start your local engine</h3>
+            <p>Download the trusted AAOS launcher. Open the downloaded file to update this project and open the local engine terminal.</p>
+            <small>Requires Git for Windows and Node.js 22.16+. The launcher checks port 4317 and will not terminate an existing process.</small>
+          </div>
+          <a className="aaos-start-button" href="/AAOS-START.bat" download="AAOS-START.bat">
+            <span className="aaos-start-light"/> START
+          </a>
+          <div className="aaos-start-steps"><span>1 · Download</span><span>2 · Open AAOS-START.bat</span><span>3 · Keep engine terminal open</span></div>
+        </div>
+        <style>{`
+          .aaos-start-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 24px;align-items:center;margin:0 0 26px;padding:22px 24px;border:1px solid rgba(255,72,92,.32);border-radius:16px;background:radial-gradient(ellipse at 88% 45%,rgba(164,23,48,.17),transparent 42%),linear-gradient(120deg,#151a2b,#101321 65%,#1d111d);box-shadow:0 14px 38px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.04)}
+          .aaos-start-copy{min-width:0}.aaos-start-kicker{display:flex;align-items:center;gap:8px;color:#ff8793;font-size:9px;font-weight:800;letter-spacing:1.6px}.aaos-start-kicker>span{width:7px;height:7px;border-radius:50%;background:#ff4d62;box-shadow:0 0 11px #ff435d;animation:aaos-start-pulse 1.5s infinite}
+          .aaos-start-copy h3{margin:8px 0 5px;color:#fff;font-size:17px}.aaos-start-copy p{margin:0;color:#bdc5d6;font-size:11px;line-height:1.55}.aaos-start-copy small{display:block;margin-top:7px;color:#8792a8;font-size:9px;line-height:1.5}
+          .aaos-start-button{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;min-width:145px;padding:17px 24px;border:1px solid #ff7b89;border-radius:11px;background:linear-gradient(145deg,#ff5368,#bd1738 72%,#84152f);box-shadow:0 0 10px #ff3d5b88,0 0 28px #ed294955,inset 0 1px #ffffff70;color:white;text-decoration:none;font-size:16px;font-weight:900;letter-spacing:2px;text-shadow:0 1px 4px #64101f;transition:transform .18s,box-shadow .18s}
+          .aaos-start-button:hover{transform:translateY(-2px);box-shadow:0 0 15px #ff526c,0 0 38px #ed294988,inset 0 1px #ffffff80}.aaos-start-light{width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 9px 3px #fff,0 0 18px 5px #ff9eaa}
+          .aaos-start-steps{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 20px;padding-top:12px;border-top:1px solid #ffffff12;color:#aeb8ca;font-size:9px}
+          @keyframes aaos-start-pulse{50%{opacity:.45;box-shadow:0 0 3px #ff435d}}
+          @media(max-width:650px){.aaos-start-card{grid-template-columns:1fr}.aaos-start-button{justify-self:start}.aaos-start-steps{gap:8px 12px}}
+        `}</style>
         {!connected ? <div className="connect-card">
           <div className="connect-icon"><Link2 size={20}/></div><div className="connect-copy"><h3>Connect your local engine</h3><p>Connect securely to the AAOS engine running on this computer. No pairing token needs to be copied.</p>
           <div className="connect-form"><button onClick={connect} disabled={connecting} className="connect-primary"><Link2 size={15}/>{connecting?'Connecting…':'Connect engine'}</button><span className="connect-hint">If the engine is stopped, start it on Windows and try again.</span></div>{error&&<div className="error"><CircleAlert size={14}/>{error}</div>}</div>
