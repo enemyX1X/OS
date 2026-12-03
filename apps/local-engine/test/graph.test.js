@@ -25,7 +25,7 @@ test('routes only the true branch when condition matches',async()=>{
 
 test('routes only the false branch when condition does not match',async()=>{
  const graph=normalizeWorkflow(base('macOS'));
- const result=executeGraph(graph,()=>({platform:'Windows',hostname:'test-pc'}));
+ const result=await executeGraph(graph,()=>({platform:'Windows',hostname:'test-pc'}));
  assert.deepEqual(result.steps.map(s=>s.nodeId),['start','probe','check','no','save']);
 });
 
@@ -50,13 +50,13 @@ test('rejects condition connections without a true/false output handle',()=>{
 test('supports legacy sequential definitions without explicit edges',async()=>{
  const graph=normalizeWorkflow({name:'Legacy',nodes:[node('start','manual_trigger'),node('probe','read_capabilities'),node('save','save_result')]});
  assert.equal(graph.edges.length,2);
- assert.deepEqual(executeGraph(graph,()=>({ok:true})).steps.map(s=>s.nodeId),['start','probe','save']);
+ assert.deepEqual((await executeGraph(graph,()=>({ok:true}))).steps.map(s=>s.nodeId),['start','probe','save']);
 });
 
 test('preserves old condition steps as sequential legacy workflows',async()=>{
  const graph=normalizeWorkflow({name:'Old workflow',nodes:[node('start','manual_trigger'),node('check','condition',{contains:'missing'}),node('save','save_result')]});
  assert.equal(graph.legacy,true);
- assert.deepEqual(executeGraph(graph,()=>({message:'present'})).steps.map(s=>s.nodeId),['start','check','save']);
+ assert.deepEqual((await executeGraph(graph,()=>({message:'present'}))).steps.map(s=>s.nodeId),['start','check','save']);
 });
 
 
@@ -71,16 +71,26 @@ test('supports the expanded safe data and text node library',async()=>{
  assert.equal(result.output,10);
 });
 
-test('rejects invalid arithmetic and malformed JSON safely',()=>{
+test('rejects invalid arithmetic and malformed JSON safely',async()=>{
  const math={name:'Bad math',nodes:[node('start','manual_trigger'),node('value','number',{value:'5'}),node('calc','math',{operand:'0',operation:'divide'}),node('save','save_result')],edges:[edge('start','value'),edge('value','calc'),edge('calc','save')]};
- assert.throws(()=>executeGraph(normalizeWorkflow(math)),/invalid result/);
+ await assert.rejects(()=>executeGraph(normalizeWorkflow(math)),/invalid result/);
  const json={name:'Bad JSON',nodes:[node('start','manual_trigger'),node('parse','json_parse',{json:'{bad}'}),node('save','save_result')],edges:[edge('start','parse'),edge('parse','save')]};
- assert.throws(()=>executeGraph(normalizeWorkflow(json)),/JSON input is not valid/);
+ await assert.rejects(()=>executeGraph(normalizeWorkflow(json)),/JSON input is not valid/);
 });
 
 test('creates timestamps and joins text using safe configured values',async()=>{
  const workflow={name:'Timestamp and join',nodes:[node('start','manual_trigger'),node('clock','current_time'),node('join','join_text',{suffix:'AAOS',separator:' · '}),node('save','save_result')],edges:[edge('start','clock'),edge('clock','join'),edge('join','save')]};
- const result=executeGraph(normalizeWorkflow(workflow));
+ const result=await executeGraph(normalizeWorkflow(workflow));
  assert.match(result.steps[1].output.iso,/^\d{4}-\d\d-/);
  assert.match(result.output,/AAOS$/);
+});
+
+test('executes CSV parsing and file workspace writes',async()=>{
+ const workflow={name:'CSV and files',nodes:[node('start','manual_trigger'),node('parse','csv_parse',{csv:'item,qty\\nPen,4'}),node('save','save_result')],edges:[edge('start','parse'),edge('parse','save')]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.output,[['item','qty'],['Pen','4']]);
+});
+test('blocks file traversal outside the workspace',async()=>{
+ const workflow={name:'Unsafe path',nodes:[node('start','manual_trigger'),node('read','file_read',{path:'../secrets.txt'}),node('save','save_result')],edges:[edge('start','read'),edge('read','save')]};
+ await assert.rejects(()=>executeGraph(normalizeWorkflow(workflow)),/must stay inside/);
 });
