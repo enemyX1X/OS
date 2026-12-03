@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getSecret, putSecret } from './vault.js';
 
-export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'filter_rows', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text', 'file_read', 'file_write', 'file_list', 'csv_parse', 'csv_stringify', 'http_request', 'webhook_send', 'ai_agent', 'gsheets_read', 'gsheets_append', 'gsheets_update', 'excel_read', 'excel_write', 'gmail_search', 'gmail_read', 'gmail_draft', 'gmail_send', 'slack_read', 'slack_send', 'database_query']);
+export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'filter_rows', 'variable_set', 'variable_increase', 'variable_decrease', 'data_table_create', 'data_table_filter', 'data_table_sort', 'data_table_to_json', 'json_to_data_table', 'list_create', 'list_add', 'list_remove', 'list_sort', 'list_merge', 'list_reverse', 'list_unique', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text', 'file_read', 'file_write', 'file_list', 'csv_parse', 'csv_stringify', 'http_request', 'webhook_send', 'ai_agent', 'gsheets_read', 'gsheets_append', 'gsheets_update', 'excel_read', 'excel_write', 'gmail_search', 'gmail_read', 'gmail_draft', 'gmail_send', 'slack_read', 'slack_send', 'database_query']);
 
 export function normalizeWorkflow(workflow) {
   if (!workflow || typeof workflow !== 'object') throw new Error('Workflow definition is required');
@@ -127,7 +127,7 @@ export function renderTemplate(template, input) {
 export async function executeGraph(definition, capabilityReader = () => ({ hostname: os.hostname(), platform: process.platform })) {
   const byId = new Map(definition.nodes.map(n => [n.id, n]));
   const outgoing = new Map(definition.nodes.map(n => [n.id, definition.edges.filter(e => e.source === n.id)]));
-  const trace = [], values = new Map();
+  const trace = [], values = new Map(), variables = new Map();
   const queue = [definition.nodes.find(n => n.type === 'manual_trigger').id];
   while (queue.length) {
     const id = queue.shift(), node = byId.get(id);
@@ -164,6 +164,45 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
       });
       const rows = value.slice(1).filter(row => Array.isArray(row) && matches(row));
       value = [value[0], ...rows]; detail = 'Filtered ' + (value.length - 1) + ' matching rows from ' + (trace.at(-1)?.output?.length - 1 || 0) + ' input rows';
+    } else if (node.type === 'variable_set') {
+      const name=String(node.config.name||'').trim().slice(0,80); if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))throw new Error('Variable name must use letters, numbers and underscores');
+      const raw=node.config.value!==undefined&&node.config.value!==''?String(node.config.value):value;
+      let next=raw; if(typeof raw==='string'){try{next=JSON.parse(raw);}catch{}}
+      variables.set(name,next); value=next; detail='Set variable '+name;
+    } else if (node.type === 'variable_increase' || node.type === 'variable_decrease') {
+      const name=String(node.config.name||'').trim(); if(!variables.has(name))throw new Error('Variable is not set: '+name);
+      const current=Number(variables.get(name)), amount=Number(node.config.amount??1); if(!Number.isFinite(current)||!Number.isFinite(amount))throw new Error('Variable and amount must be numbers');
+      value=current+(node.type==='variable_increase'?amount:-amount); variables.set(name,value); detail=(node.type==='variable_increase'?'Increased ':'Decreased ')+name;
+    } else if (node.type === 'data_table_create' || node.type === 'json_to_data_table') {
+      let source=node.config.rows?JSON.parse(String(node.config.rows)):value;
+      if(node.type==='json_to_data_table'&&source&&!Array.isArray(source)&&typeof source==='object')source=Object.values(source);
+      if(!Array.isArray(source))throw new Error('Data table input must be an array of rows');
+      if(source.length&&Array.isArray(source[0])) value=source.map(row=>row.slice());
+      else if(source.length&&typeof source[0]==='object') { const columns=Object.keys(source[0]); value=[columns,...source.map(row=>columns.map(k=>row[k]??''))]; }
+      else if(source.length===0) value=[[]];
+      else throw new Error('Data table rows must be arrays or objects');
+      detail='Created data table with '+Math.max(0,value.length-1)+' rows';
+    } else if (node.type === 'data_table_filter') {
+      if(!Array.isArray(value)||!Array.isArray(value[0]))throw new Error('Filter data table expects a header row');
+      let rules;try{rules=JSON.parse(String(node.config.rules||'[]'));}catch{throw new Error('Filter rules must be valid JSON');}
+      if(!Array.isArray(rules)||rules.length>12)throw new Error('Provide up to 12 filter rules');
+      const headers=value[0].map(x=>String(x).toLowerCase().trim());
+      const rows=value.slice(1).filter(row=>rules.every(rule=>{const i=headers.indexOf(String(rule.column||'').toLowerCase().trim());if(i<0)throw new Error('Column not found: '+rule.column);const a=row[i]??'',b=rule.value??'';const op=rule.operator||'equals';if(op==='equals')return String(a).toLowerCase()===String(b).toLowerCase();if(op==='not_equals')return String(a).toLowerCase()!==String(b).toLowerCase();if(op==='contains')return String(a).toLowerCase().includes(String(b).toLowerCase());if(op==='greater_than'||op==='less_than'){const x=Number(a),y=Number(b);return Number.isFinite(x)&&Number.isFinite(y)&&(op==='greater_than'?x>y:x<y);}return false;}));
+      value=[value[0],...rows];detail='Filtered data table to '+rows.length+' rows';
+    } else if (node.type === 'data_table_sort') {
+      if(!Array.isArray(value)||!Array.isArray(value[0]))throw new Error('Sort data table expects a header row');
+      const i=value[0].findIndex(x=>String(x).toLowerCase()===String(node.config.column||'').toLowerCase());if(i<0)throw new Error('Sort column not found');
+      const direction=node.config.direction==='desc'?-1:1;value=[value[0],...value.slice(1).sort((a,b)=>String(a[i]??'').localeCompare(String(b[i]??''),undefined,{numeric:true,sensitivity:'base'})*direction)];detail='Sorted data table by '+node.config.column;
+    } else if (node.type === 'data_table_to_json') {
+      if(!Array.isArray(value)||!Array.isArray(value[0]))throw new Error('Convert to JSON expects a table with headers');
+      const headers=value[0];value=value.slice(1).map(row=>Object.fromEntries(headers.map((key,i)=>[String(key),row[i]??null])));detail='Converted data table to JSON objects';
+    } else if (node.type === 'list_create') { const raw=node.config.items?JSON.parse(String(node.config.items)):value;value=Array.isArray(raw)?raw:[raw];detail='Created list with '+value.length+' items'; }
+    else if (node.type === 'list_add') { if(!Array.isArray(value))throw new Error('Add to list expects a list');let item=node.config.item;try{item=JSON.parse(String(item));}catch{}value=[...value,item];detail='Added item to list'; }
+    else if (node.type === 'list_remove') { if(!Array.isArray(value))throw new Error('Remove from list expects a list');const item=String(node.config.item??'');value=value.filter(x=>String(x)!==item);detail='Removed matching list items'; }
+    else if (node.type === 'list_sort') { if(!Array.isArray(value))throw new Error('Sort list expects a list');value=[...value].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true,sensitivity:'base'}));if(node.config.direction==='desc')value.reverse();detail='Sorted list'; }
+    else if (node.type === 'list_merge') { if(!Array.isArray(value))throw new Error('Merge lists expects a list');let other;try{other=JSON.parse(String(node.config.items||'[]'));}catch{throw new Error('Second list must be valid JSON');}if(!Array.isArray(other))throw new Error('Second input must be a list');value=[...value,...other];detail='Merged two lists'; }
+    else if (node.type === 'list_reverse') { if(!Array.isArray(value))throw new Error('Reverse list expects a list');value=[...value].reverse();detail='Reversed list'; }
+    else if (node.type === 'list_unique') { if(!Array.isArray(value))throw new Error('Remove duplicates expects a list');value=[...new Map(value.map(x=>[JSON.stringify(x),x])).values()];detail='Removed duplicate list items'; }
     } else if (node.type === 'current_time') { value = { iso: new Date().toISOString(), unixMs: Date.now() }; detail = 'Generated current timestamp on this device'; }
     else if (node.type === 'number') { const n = Number(node.config.value ?? 0); if (!Number.isFinite(n)) throw new Error('Number node needs a valid finite value'); value = n; detail = 'Created a numeric value'; }
     else if (node.type === 'math') {
