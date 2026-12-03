@@ -184,7 +184,7 @@ async function slackApi(method,payload){
 const CONDITION_OPERATORS = new Set(['equals','not_equals','greater_than','greater_or_equal','less_than','less_or_equal','contains','not_contains','starts_with','ends_with','is_empty','is_not_empty','is_null','is_not_null','before','after','on_or_before','on_or_after']);
 function readPath(source, pathValue) {
   if (!pathValue) return source;
-  return String(pathValue).split('.').reduce((value, key) => value == null ? undefined : value[key], source);
+  return String(pathValue).split('.').reduce((value, key) => { if (['__proto__','prototype','constructor'].includes(key)) throw new Error('Unsafe condition property path'); return value == null ? undefined : value[key]; }, source);
 }
 function resolveConditionOperand(operand, input, variables) {
   if (!operand || typeof operand !== 'object' || Array.isArray(operand)) return operand;
