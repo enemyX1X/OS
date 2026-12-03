@@ -220,7 +220,7 @@ function compareConditionValues(left, right, operator, valueType='auto') {
     const a=parse(left),b=parse(right);
     return operator==='equals'?a===b:operator==='not_equals'?a!==b:false;
   }
-  const a=typeof left==='string'?left:String(left), b=typeof right==='string'?right:String(right);
+  const a=left&&typeof left==='object'?JSON.stringify(left):String(left), b=right&&typeof right==='object'?JSON.stringify(right):String(right);
   const x=valueType==='text'||valueType==='auto'?a.toLocaleLowerCase():a, y=valueType==='text'||valueType==='auto'?b.toLocaleLowerCase():b;
   if(operator==='equals')return x===y;if(operator==='not_equals')return x!==y;
   if(operator==='contains')return x.includes(y);if(operator==='not_contains')return !x.includes(y);
