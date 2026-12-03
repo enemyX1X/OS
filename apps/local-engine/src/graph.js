@@ -164,7 +164,7 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
       });
       const rows = value.slice(1).filter(row => Array.isArray(row) && matches(row));
       value = [value[0], ...rows]; detail = 'Filtered ' + (value.length - 1) + ' matching rows from ' + (trace.at(-1)?.output?.length - 1 || 0) + ' input rows';
-    else if (node.type === 'variable_set') {
+    } else if (node.type === 'variable_set') {
       const name=String(node.config.name||'').trim().slice(0,80); if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))throw new Error('Variable name must use letters, numbers and underscores');
       const raw=node.config.value!==undefined&&node.config.value!==''?String(node.config.value):value;
       let next=raw; if(typeof raw==='string'){try{next=JSON.parse(raw);}catch{}}
@@ -203,7 +203,7 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
     else if (node.type === 'list_merge') { if(!Array.isArray(value))throw new Error('Merge lists expects a list');let other;try{other=JSON.parse(String(node.config.items||'[]'));}catch{throw new Error('Second list must be valid JSON');}if(!Array.isArray(other))throw new Error('Second input must be a list');value=[...value,...other];detail='Merged two lists'; }
     else if (node.type === 'list_reverse') { if(!Array.isArray(value))throw new Error('Reverse list expects a list');value=[...value].reverse();detail='Reversed list'; }
     else if (node.type === 'list_unique') { if(!Array.isArray(value))throw new Error('Remove duplicates expects a list');value=[...new Map(value.map(x=>[JSON.stringify(x),x])).values()];detail='Removed duplicate list items'; }
-    } else if (node.type === 'current_time') { value = { iso: new Date().toISOString(), unixMs: Date.now() }; detail = 'Generated current timestamp on this device'; }
+    else if (node.type === 'current_time') { value = { iso: new Date().toISOString(), unixMs: Date.now() }; detail = 'Generated current timestamp on this device'; }
     else if (node.type === 'number') { const n = Number(node.config.value ?? 0); if (!Number.isFinite(n)) throw new Error('Number node needs a valid finite value'); value = n; detail = 'Created a numeric value'; }
     else if (node.type === 'math') {
       const a = Number(value?.value ?? value?.text ?? value), b = Number(node.config.operand ?? 0), op = String(node.config.operation || 'add');
