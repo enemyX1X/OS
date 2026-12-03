@@ -97,7 +97,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   const url = new URL(req.url, `http://${host}:${port}`);
 
-  const oauthMatch=url.pathname.match(/^\\/oauth\\/(google|slack)\\/callback$/);
+  const oauthMatch=url.pathname.match(/^\/oauth\/(google|slack)\/callback$/);
   if(req.method==='GET'&&oauthMatch){
     const provider=oauthMatch[1],state=url.searchParams.get('state'),code=url.searchParams.get('code');
     const pending=oauthStates.get(state);oauthStates.delete(state);
@@ -138,7 +138,7 @@ const server = http.createServer(async (req, res) => {
   if (typeof supplied !== 'string' || supplied !== token) return json(res, 401, { error:'Pair local engine first' });
 
   if(req.method==='GET'&&url.pathname==='/integrations')return json(res,200,listSecrets());
-  const integrationMatch=url.pathname.match(/^\\/integrations\\/(google|slack|openai|postgres|mysql|sqlite)(?:\\/(credentials|oauth\\/start|test))?$/);
+  const integrationMatch=url.pathname.match(/^\/integrations\/(google|slack|openai|postgres|mysql|sqlite)(?:\/(credentials|oauth\/start|test))?$/);
   if(integrationMatch){
     const provider=integrationMatch[1],action=integrationMatch[2]||'credentials';
     try{
