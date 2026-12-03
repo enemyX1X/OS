@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { normalizeWorkflow, executeGraph } from '../src/graph.js';
 
 const node=(id,type,config={})=>({id,type,config});
@@ -108,4 +111,19 @@ test('requires explicit approval before sending email or Slack messages',async()
 test('requires explicit approval before database write statements',async()=>{
  const workflow={name:'SQL approval',nodes:[node('start','manual_trigger'),node('query','database_query',{provider:'sqlite',sql:'DELETE FROM records'}),node('save','save_result')],edges:[edge('start','query'),edge('query','save')]};
  await assert.rejects(()=>executeGraph(normalizeWorkflow(workflow)),/Approve database writes/);
+});
+
+test('round-trips an XLSX workbook in the local AAOS workspace',async()=>{
+ const workspace=path.join(os.homedir(),'.aaos','workspace');fs.mkdirSync(workspace,{recursive:true});
+ const filename='aaos-ci-roundtrip.xlsx';
+ try{
+  const workflow={name:'Excel roundtrip',nodes:[node('start','manual_trigger'),node('rows','json_parse',{json:'[["sku","qty"],["PEN",4]]'}),node('write','excel_write',{path:filename,sheet:'Stock'}),node('read','excel_read',{path:filename,sheet:'Stock'}),node('save','save_result')],edges:[edge('start','rows'),edge('rows','write'),edge('write','read'),edge('read','save')]};
+  const result=await executeGraph(normalizeWorkflow(workflow));
+  assert.deepEqual(result.output,[['sku','qty'],['PEN',4]]);
+ }finally{fs.rmSync(path.join(workspace,filename),{force:true});}
+});
+test('executes a parameterized SQLite SELECT locally',async()=>{
+ const workflow={name:'SQLite read',nodes:[node('start','manual_trigger'),node('query','database_query',{provider:'sqlite',sql:'SELECT ? AS answer',parameters:'[42]'}),node('save','save_result')],edges:[edge('start','query'),edge('query','save')]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.output,[{answer:42}]);
 });
