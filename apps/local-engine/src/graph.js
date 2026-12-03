@@ -80,7 +80,10 @@ export function normalizeWorkflow(workflow) {
     }
   }
   for (const loopNode of (legacy ? [] : nodes.filter(n => n.type === 'for_each' || n.type === 'loop'))) {
-    for (const handle of ['body', 'done']) if (!edges.some(e => e.source === loopNode.id && e.sourceHandle === handle)) throw new Error('Connect the loop Body and Done outputs');
+    for (const handle of ['body', 'done']) {
+      const count = edges.filter(e => e.source === loopNode.id && e.sourceHandle === handle).length;
+      if (count !== 1) throw new Error('Connect exactly one loop Body and one Done output');
+    }
     if (!reachesSave(loopNode.id, 'done')) throw new Error('The loop Done output must reach Save result');
     const bodyStart = edges.find(e => e.source === loopNode.id && e.sourceHandle === 'body')?.target;
     const bodySeen = new Set(), pending = bodyStart ? [bodyStart] : []; let hasControl = false;
