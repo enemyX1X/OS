@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getSecret, putSecret } from './vault.js';
 
-export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'filter_rows', 'variable_set', 'variable_increase', 'variable_decrease', 'data_table_create', 'data_table_filter', 'data_table_sort', 'data_table_to_json', 'json_to_data_table', 'list_create', 'list_add', 'list_remove', 'list_sort', 'list_merge', 'list_reverse', 'list_unique', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text', 'file_read', 'file_write', 'file_list', 'csv_parse', 'csv_stringify', 'http_request', 'webhook_send', 'ai_agent', 'gsheets_read', 'gsheets_append', 'gsheets_update', 'excel_read', 'excel_write', 'gmail_search', 'gmail_read', 'gmail_draft', 'gmail_send', 'slack_read', 'slack_send', 'database_query']);
+export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'switch', 'wait', 'filter_rows', 'variable_set', 'variable_increase', 'variable_decrease', 'data_table_create', 'data_table_filter', 'data_table_sort', 'data_table_to_json', 'json_to_data_table', 'list_create', 'list_add', 'list_remove', 'list_sort', 'list_merge', 'list_reverse', 'list_unique', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text', 'file_read', 'file_write', 'file_list', 'csv_parse', 'csv_stringify', 'http_request', 'webhook_send', 'ai_agent', 'gsheets_read', 'gsheets_append', 'gsheets_update', 'excel_read', 'excel_write', 'gmail_search', 'gmail_read', 'gmail_draft', 'gmail_send', 'slack_read', 'slack_send', 'database_query']);
 
 export function normalizeWorkflow(workflow) {
   if (!workflow || typeof workflow !== 'object') throw new Error('Workflow definition is required');
@@ -28,7 +28,12 @@ export function normalizeWorkflow(workflow) {
     if (!ids.has(edge.source) || !ids.has(edge.target) || edge.source === edge.target) throw new Error('A connection refers to an invalid node');
     const sourceType = nodes.find(n => n.id === edge.source)?.type;
     if (!legacy && sourceType === 'condition' && !['true', 'false'].includes(edge.sourceHandle)) throw new Error('Connect Condition nodes using their True or False output');
-    if (sourceType !== 'condition' && edge.sourceHandle) throw new Error('Only Condition nodes have named outputs');
+    if (!legacy && sourceType === 'switch') {
+      let cases; try { cases = JSON.parse(String(nodes.find(n => n.id === edge.source).config.cases || '[{"value":"Approved"},{"value":"Rejected"}]')); } catch { throw new Error('Switch cases must be valid JSON'); }
+      const allowed = [...cases.map((_, i) => 'case' + i), 'default'];
+      if (!allowed.includes(edge.sourceHandle)) throw new Error('Connect Switch nodes using a configured Case or Default output');
+    }
+    if (sourceType !== 'condition' && sourceType !== 'switch' && edge.sourceHandle) throw new Error('Only Condition and Switch nodes have named outputs');
     if (nodes.find(n => n.id === edge.target)?.type === 'manual_trigger') throw new Error('Nothing can connect into the Manual trigger');
   }
   const incoming = new Map(nodes.map(n => [n.id, 0]));
@@ -61,6 +66,14 @@ export function normalizeWorkflow(workflow) {
     for (const handle of ['true', 'false']) {
       if (!edges.some(e => e.source === condition.id && e.sourceHandle === handle)) throw new Error(`Connect the Condition's ${handle === 'true' ? 'True' : 'False'} output`);
       if (!reachesSave(condition.id, handle)) throw new Error(`The Condition's ${handle === 'true' ? 'True' : 'False'} path must reach Save result`);
+    }
+  }
+  for (const sw of (legacy ? [] : nodes.filter(n => n.type === 'switch'))) {
+    let cases; try { cases = JSON.parse(String(sw.config.cases || '[{"value":"Approved"},{"value":"Rejected"}]')); } catch { throw new Error('Switch cases must be valid JSON'); }
+    if (!Array.isArray(cases) || cases.length < 1 || cases.length > 3 || cases.some(item => !item || !Object.hasOwn(item, 'value'))) throw new Error('Switch needs 1 to 3 cases, each with a value');
+    for (const handle of [...cases.map((_, i) => 'case' + i), 'default']) {
+      if (!edges.some(e => e.source === sw.id && e.sourceHandle === handle)) throw new Error('Connect every configured Switch case and its Default output');
+      if (!reachesSave(sw.id, handle)) throw new Error('Every Switch output must reach Save result');
     }
   }
   return { name, nodes, edges, legacy };
@@ -139,10 +152,31 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
       value = { text: template.replaceAll('{{hostname}}', os.hostname()).replaceAll('{{platform}}', process.platform), previous: value };
       detail = 'Generated text from the configured template';
     } else if (node.type === 'condition') {
-      const needle = typeof node.config.contains === 'string' ? node.config.contains : '';
-      const matched = needle.length === 0 || JSON.stringify(value).toLowerCase().includes(needle.toLowerCase());
-      value = { matched, checked: needle }; selected = matched ? 'true' : 'false';
+      const actual = value?.value ?? value?.text ?? value;
+      const expected = node.config.compareValue ?? node.config.contains ?? '';
+      const operator = String(node.config.operator || 'contains');
+      let matched;
+      if (operator === 'equals') matched = String(actual ?? '').toLowerCase() === String(expected).toLowerCase();
+      else if (operator === 'not_equals') matched = String(actual ?? '').toLowerCase() !== String(expected).toLowerCase();
+      else if (operator === 'greater_than' || operator === 'less_than') { const a = Number(actual), b = Number(expected); matched = Number.isFinite(a) && Number.isFinite(b) && (operator === 'greater_than' ? a > b : a < b); }
+      else if (operator === 'is_empty') matched = actual == null || String(actual).length === 0;
+      else if (operator === 'is_not_empty') matched = actual != null && String(actual).length > 0;
+      else matched = String(actual ?? JSON.stringify(actual) ?? '').toLowerCase().includes(String(expected).toLowerCase());
+      value = { matched, checked: actual, operator, expected }; selected = matched ? 'true' : 'false';
       detail = matched ? 'Condition matched · True path selected' : 'Condition did not match · False path selected';
+    } else if (node.type === 'switch') {
+      let cases; try { cases = JSON.parse(String(node.config.cases || '[{"value":"Approved"},{"value":"Rejected"}]')); } catch { throw new Error('Switch cases must be valid JSON'); }
+      if (!Array.isArray(cases) || cases.length < 1 || cases.length > 3) throw new Error('Switch supports 1 to 3 cases');
+      const actual = value?.value ?? value?.text ?? value;
+      const match = cases.findIndex(item => String(actual ?? '').toLowerCase() === String(item.value ?? '').toLowerCase());
+      selected = match >= 0 ? 'case' + match : 'default';
+      value = { value: actual, matchedCase: match >= 0 ? cases[match].value : null, route: selected };
+      detail = match >= 0 ? 'Switch matched case ' + (match + 1) : 'Switch selected Default output';
+    } else if (node.type === 'wait') {
+      const ms = Number(node.config.milliseconds ?? 1000);
+      if (!Number.isInteger(ms) || ms < 0 || ms > 30000) throw new Error('Wait duration must be between 0 and 30000 milliseconds');
+      if (ms) await new Promise(resolve => setTimeout(resolve, ms));
+      detail = 'Waited ' + ms + ' ms';
     }
     else if (node.type === 'filter_rows') {
       if (!Array.isArray(value) || value.length < 1 || !Array.isArray(value[0])) throw new Error('Filter rows expects a table with a header row');
@@ -241,8 +275,8 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
     trace.push({ nodeId: id, type: node.type, status: 'success', detail, output: value });
     const next = outgoing.get(id) || [];
     for (const edge of next) {
-      if (node.type === 'condition' && (definition.legacy ? edge.sourceHandle !== 'true' : edge.sourceHandle !== selected)) continue;
-      if (edge.sourceHandle == null || node.type === 'condition') { values.set(edge.target, value); queue.push(edge.target); }
+      if ((node.type === 'condition' || node.type === 'switch') && (definition.legacy ? edge.sourceHandle !== 'true' : edge.sourceHandle !== selected)) continue;
+      if (edge.sourceHandle == null || node.type === 'condition' || node.type === 'switch') { values.set(edge.target, value); queue.push(edge.target); }
     }
   }
   const output = trace.filter(s => s.type === 'save_result').at(-1)?.output ?? trace.at(-1)?.output;
