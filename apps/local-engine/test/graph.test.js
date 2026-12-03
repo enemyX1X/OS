@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { normalizeWorkflow, executeGraph } from '../src/graph.js';
+import { normalizeWorkflow, executeGraph, renderTemplate } from '../src/graph.js';
 
 const node=(id,type,config={})=>({id,type,config});
 const edge=(source,target,sourceHandle=null)=>({id:source+'-'+target+'-'+(sourceHandle||'out'),source,target,sourceHandle});
@@ -126,4 +126,31 @@ test('executes a parameterized SQLite SELECT locally',async()=>{
  const workflow={name:'SQLite read',nodes:[node('start','manual_trigger'),node('query','database_query',{provider:'sqlite',sql:'SELECT ? AS answer',parameters:'[42]'}),node('save','save_result')],edges:[edge('start','query'),edge('query','save')]};
  const result=await executeGraph(normalizeWorkflow(workflow));
  assert.deepEqual(result.output,[{answer:42}]);
+});
+
+
+test('filters purchase orders using multiple header-based business rules',async()=>{
+ const rows=[
+  ['PO Number','Supplier','Expected Delivery','Status'],
+  ['PO-1001','Northwind','2020-01-01','Open'],
+  ['PO-1002','Contoso','2099-01-01','Open'],
+  ['PO-1003','Fabrikam','2020-02-01','Received'],
+  ['PO-1004','Acme','2020-03-01','In Transit']
+ ];
+ const workflow={name:'Purchase order exceptions',nodes:[
+  node('start','manual_trigger'),node('data','json_parse',{json:JSON.stringify(rows)}),
+  node('filter','filter_rows',{rules:JSON.stringify([
+   {column:'Expected Delivery',operator:'date_before_today'},
+   {column:'Status',operator:'not_equals',value:'Received'}
+  ])}),node('save','save_result')
+ ],edges:[edge('start','data'),edge('data','filter'),edge('filter','save')]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.output,[rows[0],rows[1],rows[4]]);
+ assert.equal(result.steps[2].detail.includes('2 matching rows'),true);
+});
+
+test('renders AI response into a Gmail draft template without losing content',()=>{
+ assert.equal(renderTemplate('Dear supplier, {{input}}',{response:'Please confirm the revised delivery date.'}),
+  'Dear supplier, Please confirm the revised delivery date.');
+ assert.equal(renderTemplate('',{response:'Generated follow-up'}),'Generated follow-up');
 });
