@@ -305,3 +305,62 @@ test('Condition branches can terminate at loop controls inside a loop body',asyn
  assert.deepEqual(result.output.results.map(item=>item.output.text),['PASS']);
  assert.equal(result.steps.find(step=>step.nodeId==='check').iteration,1);
 });
+
+
+test('evaluates nested AND/OR condition groups with variable-to-variable comparisons and evidence',async()=>{
+ const rules={type:'group',logic:'AND',conditions:[
+  {left:{source:'variable',name:'stock'},operator:'less_than',right:{source:'literal',value:10},valueType:'number'},
+  {type:'group',logic:'OR',conditions:[
+   {left:{source:'variable',name:'status'},operator:'equals',right:{source:'literal',value:'ACTIVE'},valueType:'text'},
+   {left:{source:'variable',name:'stock'},operator:'greater_than',right:{source:'variable',name:'reorderPoint'},valueType:'number'}
+  ]}
+ ]};
+ const workflow={name:'Nested conditions',nodes:[
+  node('start','manual_trigger'),node('stock','variable_set',{name:'stock',value:'8'}),
+  node('status','variable_set',{name:'status',value:'Active'}),
+  node('point','variable_set',{name:'reorderPoint',value:'5'}),
+  node('check','condition',{rules:JSON.stringify(rules)}),
+  node('yes','text',{text:'REORDER'}),node('no','text',{text:'OK'}),node('save','save_result')
+ ],edges:[edge('start','stock'),edge('stock','status'),edge('status','point'),edge('point','check'),edge('check','yes','true'),edge('check','no','false'),edge('yes','save'),edge('no','save')]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ const check=result.steps.find(s=>s.nodeId==='check');
+ assert.equal(check.output.matched,true);
+ assert.equal(check.output.route,'true');
+ assert.equal(check.output.checked.length,3);
+ assert.match(check.detail,/TRUE.*TRUE path/);
+ assert.deepEqual(result.steps.map(s=>s.nodeId),['start','stock','status','point','check','yes','save']);
+});
+
+test('supports typed numeric, text, date and boolean condition operators',async()=>{
+ const cases=[
+  {left:12,operator:'greater_or_equal',right:12,valueType:'number',expected:true},
+  {left:'Adaptive OS',operator:'contains',right:'OS',valueType:'text',expected:true},
+  {left:'2026-12-04',operator:'after',right:'2026-01-01',valueType:'date',expected:true},
+  {left:true,operator:'equals',right:true,valueType:'boolean',expected:true},
+  {left:'workflow',operator:'not_contains',right:'error',valueType:'text',expected:true},
+  {left:3,operator:'less_or_equal',right:2,valueType:'number',expected:false}
+ ];
+ for(let i=0;i<cases.length;i++){
+  const item=cases[i],rules={type:'group',logic:'AND',conditions:[{left:{source:'literal',value:item.left},operator:item.operator,right:{source:'literal',value:item.right},valueType:item.valueType}]};
+  const workflow={name:'Typed condition '+i,nodes:[node('start','manual_trigger'),node('check','condition',{rules:JSON.stringify(rules)}),node('yes','text',{text:'YES'}),node('no','text',{text:'NO'}),node('save','save_result')],edges:[edge('start','check'),edge('check','yes','true'),edge('check','no','false'),edge('yes','save'),edge('no','save')]};
+  const result=await executeGraph(normalizeWorkflow(workflow));
+  assert.equal(result.steps.find(s=>s.nodeId==='check').output.matched,item.expected);
+ }
+});
+
+test('supports null and empty checks without a right operand',async()=>{
+ for(const [operator,value,expected] of [['is_null',null,true],['is_not_null','ready',true],['is_empty','',true],['is_not_empty','ready',true]]){
+  const rules={type:'group',logic:'AND',conditions:[{left:{source:'literal',value},operator,valueType:'auto'}]};
+  const workflow={name:'Unary '+operator,nodes:[node('start','manual_trigger'),node('check','condition',{rules:JSON.stringify(rules)}),node('yes','text',{text:'YES'}),node('no','text',{text:'NO'}),node('save','save_result')],edges:[edge('start','check'),edge('check','yes','true'),edge('check','no','false'),edge('yes','save'),edge('no','save')]};
+  const result=await executeGraph(normalizeWorkflow(workflow));
+  assert.equal(result.steps.find(s=>s.nodeId==='check').output.matched,expected);
+ }
+});
+
+test('rejects malformed and excessively nested condition trees before execution',()=>{
+ const makeWorkflow=rules=>({name:'Invalid condition',nodes:[node('start','manual_trigger'),node('check','condition',{rules:JSON.stringify(rules)}),node('yes','text'),node('no','text'),node('save','save_result')],edges:[edge('start','check'),edge('check','yes','true'),edge('check','no','false'),edge('yes','save'),edge('no','save')]});
+ assert.throws(()=>normalizeWorkflow(makeWorkflow({type:'group',logic:'XOR',conditions:[{}]})),/logic must be AND or OR/);
+ let nested={left:{source:'literal',value:1},operator:'equals',right:{source:'literal',value:1}};
+ for(let i=0;i<10;i++)nested={type:'group',logic:'AND',conditions:[nested]};
+ assert.throws(()=>normalizeWorkflow(makeWorkflow(nested)),/nested up to 8 levels/);
+});
