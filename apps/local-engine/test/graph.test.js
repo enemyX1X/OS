@@ -327,7 +327,7 @@ test('evaluates nested AND/OR condition groups with variable-to-variable compari
  assert.equal(check.output.matched,true);
  assert.equal(check.output.route,'true');
  assert.equal(check.output.checked.length,3);
- assert.match(check.detail,/TRUE.*TRUE path/);
+ assert.match(check.detail,/TRUE.*True path/);
  assert.deepEqual(result.steps.map(s=>s.nodeId),['start','stock','status','point','check','yes','save']);
 });
 
