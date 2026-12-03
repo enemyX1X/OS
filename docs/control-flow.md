@@ -66,6 +66,6 @@ Loops use dedicated **Body** and **Done** outputs. The graph itself remains acyc
 - **Next iteration** ends the current Body pass and continues with the next item/iteration.
 - **Exit loop** stops the current loop immediately.
 - Every executed Body node is recorded separately with its loop ID, iteration number and (for For Each) item index.
-- Every Body path must terminate at Next iteration or Exit loop. The loop Done path must reach Save result.
+- Every Body path must terminate at Next iteration or Exit loop. Each loop must have exactly one Body and one Done connection, and the Done path must reach Save result.
 - Nested loops are supported through the same bounded scheduler; arbitrary graph cycles remain rejected.
 - No arbitrary shell, JavaScript, PowerShell or Python execution is introduced.
