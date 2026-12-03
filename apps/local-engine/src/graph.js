@@ -359,7 +359,8 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
     const next = outgoing.get(id) || [];
     for (const edge of next) {
       if ((node.type === 'condition' || node.type === 'switch') && (definition.legacy ? edge.sourceHandle !== 'true' : edge.sourceHandle !== selected)) continue;
-      if (edge.sourceHandle == null || node.type === 'condition' || node.type === 'switch') { values.set(edge.target, value); queue.push(edge.target); }
+      if ((node.type === 'for_each' || node.type === 'loop') && edge.sourceHandle !== 'done') continue;
+      if (edge.sourceHandle == null || node.type === 'condition' || node.type === 'switch' || node.type === 'for_each' || node.type === 'loop') { values.set(edge.target, value); queue.push(edge.target); }
     }
   }
   const output = trace.filter(s => s.type === 'save_result').at(-1)?.output ?? trace.at(-1)?.output;
