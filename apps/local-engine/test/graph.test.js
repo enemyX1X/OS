@@ -154,3 +154,35 @@ test('renders AI response into a Gmail draft template without losing content',()
   'Dear supplier, Please confirm the revised delivery date.');
  assert.equal(renderTemplate('',{response:'Generated follow-up'}),'Generated follow-up');
 });
+
+
+test('supports reusable numeric workflow variables',async()=>{
+ const workflow={name:'Variables',nodes:[
+  node('start','manual_trigger'),node('set','variable_set',{name:'count',value:'5'}),
+  node('inc','variable_increase',{name:'count',amount:'3'}),
+  node('dec','variable_decrease',{name:'count',amount:'2'}),node('save','save_result')
+ ],edges:[edge('start','set'),edge('set','inc'),edge('inc','dec'),edge('dec','save')]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.equal(result.output,6);
+});
+
+test('creates, filters, sorts and converts data tables',async()=>{
+ const rows=[['PO','Supplier','Status'],['1001','Zeta','Open'],['1002','Alpha','Closed'],['1003','Beta','Open']];
+ const workflow={name:'Data table',nodes:[
+  node('start','manual_trigger'),node('source','json_parse',{json:JSON.stringify(rows)}),
+  node('create','data_table_create'),node('filter','data_table_filter',{rules:JSON.stringify([{column:'Status',operator:'equals',value:'Open'}])}),
+  node('sort','data_table_sort',{column:'Supplier'}),node('json','data_table_to_json'),node('save','save_result')
+ ],edges:[edge('start','source'),edge('source','create'),edge('create','filter'),edge('filter','sort'),edge('sort','json'),edge('json','save')]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.output,[{PO:'1003',Supplier:'Beta',Status:'Open'},{PO:'1001',Supplier:'Zeta',Status:'Open'}]);
+});
+
+test('creates and transforms lists',async()=>{
+ const workflow={name:'List tools',nodes:[
+  node('start','manual_trigger'),node('create','list_create',{items:'["b","a","a"]'}),
+  node('unique','list_unique'),node('add','list_add',{item:'c'}),
+  node('sort','list_sort',{direction:'asc'}),node('reverse','list_reverse'),node('save','save_result')
+ ],edges:[edge('start','create'),edge('create','unique'),edge('unique','add'),edge('add','sort'),edge('sort','reverse'),edge('reverse','save')]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.output,['c','b','a']);
+});
