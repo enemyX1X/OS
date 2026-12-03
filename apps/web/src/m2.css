@@ -333,3 +333,15 @@
 .lib-wait .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#64c7ff 15%,#334b9b 44%,#0a1429 73%)}
 .aaos-switch .aaos-ports span:first-child{color:#ffd08b;text-shadow:0 0 9px #f5b86b66}
 .aaos-switch .aaos-ports span:last-child{color:#c3b5ff;text-shadow:0 0 9px #9b85ff66}
+
+/* Structured loop controls */
+.aaos-for_each{--orb-a:#64e8c2;--orb-b:#159d91;border-color:#4bd8b477}
+.aaos-loop{--orb-a:#9f9bff;--orb-b:#5d5de8;border-color:#8984f077}
+.aaos-loop_next{--orb-a:#78e8a6;--orb-b:#299b67;border-color:#65d69b77}
+.aaos-loop_exit{--orb-a:#ff8d9d;--orb-b:#c63e66;border-color:#ef718577}
+.lib-for_each .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#64e8c2 15%,#176d70 44%,#0a1429 73%)}
+.lib-loop .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#9f9bff 15%,#45438f 44%,#0a1429 73%)}
+.lib-loop_next .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#78e8a6 15%,#236d50 44%,#0a1429 73%)}
+.lib-loop_exit .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#ff8d9d 15%,#7f3450 44%,#0a1429 73%)}
+.aaos-for_each .aaos-ports span:first-child{color:#7cf1d0}.aaos-for_each .aaos-ports span:last-child{color:#9ed8ff}
+.aaos-loop .aaos-ports span:first-child{color:#c2b8ff}.aaos-loop .aaos-ports span:last-child{color:#7fe5bd}
