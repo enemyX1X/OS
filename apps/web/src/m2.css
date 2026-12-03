@@ -354,3 +354,23 @@
 .aaos-condition-evidence{display:grid;gap:4px;margin:7px 0 10px;padding:8px 10px;border-left:2px solid #56d9bd;background:rgba(32,180,151,.08);border-radius:0 7px 7px 0}
 .aaos-condition-evidence b{font-size:11px;color:#70e5cb}
 .aaos-condition-evidence small{font-size:10px;color:#b9cddd;overflow-wrap:anywhere}
+
+
+/* Point-and-click condition builder */
+.aaos-condition-builder{display:grid;gap:9px;margin:9px 0 3px;min-width:0}
+.aaos-cond-group{display:grid;gap:8px;padding:9px;border:1px solid rgba(80,213,201,.3);border-radius:11px;background:rgba(5,18,31,.72);min-width:0}
+.aaos-cond-group-head,.aaos-cond-rule-top{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.aaos-cond-group-head b,.aaos-cond-rule-top b{font-size:11px;color:#8cebdd}
+.aaos-cond-group-head select{max-width:160px}
+.aaos-cond-rule{display:grid;gap:7px;padding:9px;border:1px solid rgba(117,150,181,.25);border-radius:9px;background:rgba(24,40,59,.76);min-width:0}
+.aaos-cond-rule label,.aaos-cond-operand label{display:grid;gap:4px;font-size:10px;color:#a9c0d5;min-width:0}
+.aaos-cond-rule input,.aaos-cond-rule select,.aaos-cond-operand input,.aaos-cond-operand select,.aaos-cond-group-head select{box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:7px 8px;border:1px solid #35516b;border-radius:6px;background:#071321;color:#e5f3ff;font-size:11px}
+.aaos-cond-operand{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:7px;min-width:0}
+.aaos-cond-actions{display:flex;flex-wrap:wrap;gap:6px}
+.aaos-cond-actions button,.aaos-cond-rule-top button{padding:6px 8px;border:1px solid rgba(91,213,197,.35);border-radius:7px;background:rgba(28,92,95,.24);color:#9cebdd;font-size:10px;cursor:pointer}
+.aaos-cond-rule-top button{border-color:rgba(242,117,145,.3);background:rgba(110,35,59,.2);color:#ffb4c4}
+.aaos-condition-preview{display:grid;gap:5px;padding:9px;border:1px solid rgba(91,213,197,.22);border-radius:8px;background:rgba(8,30,39,.7);min-width:0}
+.aaos-condition-preview b{font-size:10px;color:#75e5d2}
+.aaos-condition-preview span{font:10px/1.5 ui-monospace,Consolas,monospace;color:#b8d6e5;overflow-wrap:anywhere}
+.aaos-node.aaos-condition{min-width:270px;max-width:340px}
+.aaos-node.aaos-condition .aaos-node-head{margin-bottom:7px}
