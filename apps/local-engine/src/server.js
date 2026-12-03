@@ -138,7 +138,7 @@ const server = http.createServer(async (req, res) => {
   if (typeof supplied !== 'string' || supplied !== token) return json(res, 401, { error:'Pair local engine first' });
 
   if(req.method==='GET'&&url.pathname==='/integrations')return json(res,200,listSecrets());
-  const integrationMatch=url.pathname.match(/^\/integrations\/(google|slack|openai|postgres|mysql|sqlite)(?:\/(credentials|oauth\/start|test))?$/);
+  const integrationMatch=url.pathname.match(/^\/integrations\/(google|slack|openai|anthropic|postgres|mysql|sqlite)(?:\/(credentials|oauth\/start|test))?$/);
   if(integrationMatch){
     const provider=integrationMatch[1],action=integrationMatch[2]||'credentials';
     try{
@@ -146,7 +146,7 @@ const server = http.createServer(async (req, res) => {
       if(req.method==='POST'&&action==='credentials'){
         const body=await readBody(req);
         if(provider==='google'||provider==='slack'){if(!body.clientId||!body.clientSecret)throw new Error('OAuth client ID and client secret are required');putSecret(provider,{clientId:String(body.clientId),clientSecret:String(body.clientSecret)});}
-        else if(provider==='openai'){if(!body.apiKey)throw new Error('API key is required');putSecret(provider,{apiKey:String(body.apiKey)});}
+        else if(provider==='openai'||provider==='anthropic'){if(!body.apiKey)throw new Error('API key is required');putSecret(provider,{apiKey:String(body.apiKey)});}
         else {if(!body.connectionString)throw new Error('Database connection string is required');putSecret(provider,{connectionString:String(body.connectionString)});}
         return json(res,200,{ok:true,provider});
       }
@@ -167,7 +167,7 @@ const server = http.createServer(async (req, res) => {
         let response,data;
         if(provider==='google'){if(!cfg.accessToken)throw new Error('Google OAuth is not complete');response=await fetch('https://www.googleapis.com/oauth2/v2/userinfo',{headers:{Authorization:'Bearer '+cfg.accessToken}});data=await response.json();}
         else if(provider==='slack'){response=await fetch('https://slack.com/api/auth.test',{headers:{Authorization:'Bearer '+cfg.accessToken}});data=await response.json();if(!data.ok)throw new Error(data.error||'Slack test failed');}
-        else if(provider==='openai'){response=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+cfg.apiKey}});data=await response.json();}
+        else if(provider==='openai'){response=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+cfg.apiKey}});data=await response.json();}else if(provider==='anthropic'){response=await fetch('https://api.anthropic.com/v1/models',{headers:{'x-api-key':cfg.apiKey,'anthropic-version':'2023-06-01'}});data=await response.json();}
         else if(provider==='sqlite'){data={driver:'node:sqlite',status:'available'};}
         else if(provider==='postgres'){const cfg=getSecret('postgres');const pg=await import('pg');const client=new pg.Client({connectionString:cfg.connectionString,connectionTimeoutMillis:10000});await client.connect();try{await client.query('SELECT 1');}finally{await client.end();}data={status:'ok'};}else if(provider==='mysql'){const cfg=getSecret('mysql');const mysql=await import('mysql2/promise');const conn=await mysql.createConnection(cfg.connectionString);try{await conn.query('SELECT 1');}finally{await conn.end();}data={status:'ok'};}else throw new Error('Unsupported integration provider');
         if(response&&!response.ok)throw new Error('Connection test returned HTTP '+response.status);
