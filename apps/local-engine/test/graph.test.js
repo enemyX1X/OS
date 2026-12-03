@@ -282,10 +282,10 @@ test('Exit loop stops early and invalid loop wiring is rejected',async()=>{
  assert.throws(()=>normalizeWorkflow(invalid),/Body and Done/);
 });
 
-test('Loop iteration maximum is capped at 100',()=>{
+test('Loop iteration maximum is capped at 100',async()=>{
  const workflow={name:'Unsafe loop',nodes:[
   node('start','manual_trigger'),node('loop','loop',{maxIterations:'101'}),
   node('next','loop_next'),node('save','save_result')
  ],edges:[edge('start','loop'),edge('loop','next','body'),edge('loop','save','done')]};
- assert.throws(()=>executeGraph(normalizeWorkflow(workflow)),/maximum iterations must be between 1 and 100/);
+ await assert.rejects(()=>executeGraph(normalizeWorkflow(workflow)),/maximum iterations must be between 1 and 100/);
 });
