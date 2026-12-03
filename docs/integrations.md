@@ -68,3 +68,34 @@ API keys are never embedded in workflow definitions.
 ## Credential storage and disconnect
 
 The local engine encrypts the vault using AES-256-GCM. The encrypted vault and its machine-local key are stored under the AAOS data directory. The browser receives only connection metadata, never stored secret values. Disconnect removes the local saved credentials; revoke provider access separately in the provider's security/app settings if you need provider-side revocation.
+
+
+## First end-to-end business test: purchase-order exception report
+
+Use this workflow to validate the engine before adding more integrations. It creates one internal procurement summary draft; it does not email suppliers or send messages automatically.
+
+1. Add **Manual trigger**.
+2. Add **Google Sheets · Read rows** and configure the spreadsheet ID and a range containing the header row.
+3. Add **Filter purchase orders**. It expects a header row and supports up to 12 AND-combined rules. Start with:
+   ```json
+   [
+     {"column":"Expected Delivery","operator":"date_before_today"},
+     {"column":"Status","operator":"not_equals","value":"Received"}
+   ]
+   ```
+4. Add **AI Agent** after the filter. Prompt example:
+   ```
+   You are a procurement analyst. Review these overdue purchase orders:
+   {{input}}
+
+   Prepare a concise internal exception report. Group by supplier, list PO number,
+   item, expected delivery date and status, identify the most urgent cases, and
+   recommend the next action. Do not invent missing information.
+   ```
+5. Connect the AI node to **Gmail · Create draft**. Set the recipient to your internal procurement mailbox, subject to `Overdue purchase order exceptions`, and body to `{{input}}`. The draft node inserts the AI response.
+6. Also connect the AI node to **Write file**, using `reports/po-exceptions.json`, to keep a local copy. Connect both output nodes to **Save result** nodes.
+7. Run the workflow and inspect the execution trace, local report and Gmail Drafts folder.
+
+Expected sheet columns: `PO Number`, `Supplier`, `Item`, `Expected Delivery`, and `Status`. Dates must be parseable by JavaScript's date parser. The filter keeps rows where the expected delivery date is before today and status is not Received. Rules are combined with AND.
+
+For a connector-free smoke test, replace Google Sheets Read with a JSON Parse node containing a small table using those headers. Use a configured AI provider (local Ollama or a saved OpenAI/Anthropic key) and a connected Gmail account for the live draft step. A Gmail draft is a real external side effect, but it is not sent.
