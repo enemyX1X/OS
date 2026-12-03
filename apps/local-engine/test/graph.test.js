@@ -186,3 +186,40 @@ test('creates and transforms lists',async()=>{
  const result=await executeGraph(normalizeWorkflow(workflow));
  assert.deepEqual(result.output,['c','b','a']);
 });
+
+
+test('routes conditions using equals and numeric comparisons',async()=>{
+ const workflow={name:'Comparison routing',nodes:[
+  node('start','manual_trigger'),node('number','number',{value:'75'}),
+  node('check','condition',{operator:'greater_than',compareValue:'50'}),
+  node('yes','text',{text:'PASS'}),node('no','text',{text:'FAIL'}),node('save','save_result')
+ ],edges:[edge('start','number'),edge('number','check'),edge('check','yes','true'),edge('check','no','false'),edge('yes','save'),edge('no','save')]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.steps.map(s=>s.nodeId),['start','number','check','yes','save']);
+});
+
+test('routes Switch nodes to the matching case and validates every output',async()=>{
+ const workflow={name:'Switch routing',nodes:[
+  node('start','manual_trigger'),node('input','text',{text:'Approved'}),
+  node('switch','switch',{cases:'[{"value":"Approved"},{"value":"Rejected"}]'}),
+  node('approved','text',{text:'APPROVED'}),node('rejected','text',{text:'REJECTED'}),
+  node('other','text',{text:'OTHER'}),node('save','save_result')
+ ],edges:[
+  edge('start','input'),edge('input','switch'),
+  edge('switch','approved','case0'),edge('switch','rejected','case1'),edge('switch','other','default'),
+  edge('approved','save'),edge('rejected','save'),edge('other','save')
+ ]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.steps.map(s=>s.nodeId),['start','input','switch','approved','save']);
+ assert.equal(result.steps[2].output.route,'case0');
+ const invalid={...workflow,edges:workflow.edges.filter(e=>e.sourceHandle!=='default')};
+ assert.throws(()=>normalizeWorkflow(invalid),/Default output/);
+});
+
+test('bounds wait nodes to 30 seconds',async()=>{
+ const workflow={name:'Wait',nodes:[node('start','manual_trigger'),node('pause','wait',{milliseconds:'0'}),node('save','save_result')],edges:[edge('start','pause'),edge('pause','save')]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.match(result.steps[1].detail,/Waited 0 ms/);
+ const unsafe={...workflow,nodes:[...workflow.nodes.slice(0,2).map(n=>n.id==='pause'?node('pause','wait',{milliseconds:'30001'}):n),workflow.nodes[2]]};
+ await assert.rejects(()=>executeGraph(normalizeWorkflow(unsafe)),/between 0 and 30000/);
+});
