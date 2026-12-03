@@ -311,7 +311,7 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
       const matched=evaluateConditionTree(tree,value,variables,0,evidence);
       selected=matched?'true':'false';
       value={matched,route:selected,checked:evidence,expression:tree};
-      detail=`Condition ${matched?'TRUE':'FALSE'} · ${selected.toUpperCase()} path selected · ${evidence.length} comparison(s) evaluated`;
+      detail=`Condition ${matched?'TRUE':'FALSE'} · ${matched?'True':'False'} path selected · ${evidence.length} comparison(s) evaluated`;
     } else if (node.type === 'switch') {
       let cases; try { cases = JSON.parse(String(node.config.cases || '[{"value":"Approved"},{"value":"Rejected"}]')); } catch { throw new Error('Switch cases must be valid JSON'); }
       if (!Array.isArray(cases) || cases.length < 1 || cases.length > 3) throw new Error('Switch supports 1 to 3 cases');
