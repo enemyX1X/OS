@@ -1,6 +1,8 @@
 import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
 
-export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text']);
+export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text', 'file_read', 'file_write', 'file_list', 'csv_parse', 'csv_stringify', 'http_request', 'webhook_send', 'ai_agent']);
 
 export function normalizeWorkflow(workflow) {
   if (!workflow || typeof workflow !== 'object') throw new Error('Workflow definition is required');
@@ -63,7 +65,37 @@ export function normalizeWorkflow(workflow) {
   return { name, nodes, edges, legacy };
 }
 
-export function executeGraph(definition, capabilityReader = () => ({ hostname: os.hostname(), platform: process.platform })) {
+
+const workspace = path.resolve(process.env.AAOS_WORKSPACE || path.join(os.homedir(), '.aaos', 'workspace'));
+function workspacePath(name) {
+  if (typeof name !== 'string' || !name.trim()) throw new Error('Choose a workspace file path');
+  const target = path.resolve(workspace, name);
+  if (target !== workspace && !target.startsWith(workspace + path.sep)) throw new Error('File paths must stay inside the AAOS workspace');
+  return target;
+}
+function parseCsv(input) {
+  const rows=[]; let row=[], cell='', quoted=false; const source=String(input ?? '');
+  for(let i=0;i<source.length;i++){const ch=source[i];if(quoted){if(ch==='"'&&source[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"')quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\n'){row.push(cell);rows.push(row);row=[];cell='';}else if(ch!=='\r')cell+=ch;}
+  if(quoted)throw new Error('CSV has an unterminated quoted field');
+  if(cell.length||row.length){row.push(cell);rows.push(row);} return rows;
+}
+function stringifyCsv(rows) {
+  if(!Array.isArray(rows))throw new Error('CSV stringify expects rows');
+  return rows.map(row=>(Array.isArray(row)?row:Object.values(row)).map(v=>{const cell=String(v??'');return /[",\n\r]/.test(cell)?'"'+cell.replaceAll('"','""')+'"':cell;}).join(',')).join('\r\n');
+}
+async function publicHttpsRequest(urlValue, method, body, headers={}) {
+  let url; try{url=new URL(String(urlValue||''));}catch{throw new Error('Enter a valid HTTPS API URL');}
+  if(url.protocol!=='https:'||url.username||url.password)throw new Error('API nodes require public HTTPS URLs; credentials in URLs are blocked');
+  const host=url.hostname.toLowerCase();
+  if(host==='localhost'||host.endsWith('.localhost')||host==='127.0.0.1'||host==='::1'||/^10\./.test(host)||/^192\.168\./.test(host)||/^172\.(1[6-9]|2\d|3[01])\./.test(host))throw new Error('Private network API destinations are blocked');
+  const response=await fetch(url,{method,headers:{'Content-Type':'application/json',...headers},body:['GET','HEAD'].includes(method)||body==null?undefined:typeof body==='string'?body:JSON.stringify(body),signal:AbortSignal.timeout(20000),redirect:'error'});
+  const raw=await response.text(); if(raw.length>1000000)throw new Error('API response exceeded 1 MB');
+  let data=raw;try{data=JSON.parse(raw);}catch{}
+  if(!response.ok)throw new Error('API returned HTTP '+response.status);
+  return {status:response.status,body:data};
+}
+
+export async function executeGraph(definition, capabilityReader = () => ({ hostname: os.hostname(), platform: process.platform })) {
   const byId = new Map(definition.nodes.map(n => [n.id, n]));
   const outgoing = new Map(definition.nodes.map(n => [n.id, definition.edges.filter(e => e.source === n.id)]));
   const trace = [], values = new Map();
@@ -97,6 +129,15 @@ export function executeGraph(definition, capabilityReader = () => ({ hostname: o
     else if (node.type === 'text_length') { const raw = value?.text ?? value; value = String(raw ?? '').length; detail = 'Counted text characters'; }
     else if (node.type === 'join_text') { const raw = value?.text ?? value; value = [String(raw ?? ''), String(node.config.suffix ?? '')].filter(Boolean).join(String(node.config.separator ?? ' ')); detail = 'Joined text with the configured suffix'; }
     else if (node.type === 'save_result') detail = 'Output recorded in local execution history';
+
+    else if (node.type === 'file_read') { value=fs.readFileSync(workspacePath(node.config.path),'utf8'); detail='Read UTF-8 file from AAOS workspace'; }
+    else if (node.type === 'file_write') { const target=workspacePath(node.config.path); fs.mkdirSync(path.dirname(target),{recursive:true}); const raw=node.config.content ?? (typeof value==='string'?value:JSON.stringify(value,null,2)); fs.writeFileSync(target,String(raw),'utf8'); value={path:path.relative(workspace,target),bytes:Buffer.byteLength(String(raw))}; detail='Wrote file inside AAOS workspace'; }
+    else if (node.type === 'file_list') { const target=workspacePath(node.config.path||'.'); if(!fs.existsSync(target))throw new Error('Workspace folder does not exist'); value=fs.readdirSync(target,{withFileTypes:true}).map(entry=>({name:entry.name,type:entry.isDirectory()?'folder':'file'})); detail='Listed AAOS workspace folder'; }
+    else if (node.type === 'csv_parse') { value=parseCsv(node.config.csv ?? (typeof value==='string'?value:JSON.stringify(value))); detail='Parsed CSV rows locally'; }
+    else if (node.type === 'csv_stringify') { const rows=Array.isArray(value)?value:JSON.parse(node.config.rows||'[]'); value=stringifyCsv(rows); detail='Generated CSV text locally'; }
+    else if (node.type === 'http_request' || node.type === 'webhook_send') { const method=node.type==='webhook_send'?'POST':String(node.config.method||'GET').toUpperCase(); if(!['GET','POST','PUT','PATCH','DELETE'].includes(method))throw new Error('Unsupported HTTP method'); const envName=String(node.config.tokenEnv||'').trim(); const secret=envName?process.env[envName]:''; if(envName&&!secret)throw new Error('Local engine environment variable '+envName+' is not set'); const headers=secret?{Authorization:'Bearer '+secret}:{}; value=await publicHttpsRequest(node.config.url,method,node.config.body|| (node.type==='webhook_send'?value:undefined),headers); detail='Completed HTTPS '+method+' request'; }
+    else if (node.type === 'ai_agent') { const endpoint=String(node.config.endpoint||'http://127.0.0.1:11434').replace(/\/$/,''); if(!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(endpoint))throw new Error('AI Agent currently connects only to local Ollama'); const model=String(node.config.model||'llama3.2').slice(0,80); const prompt=String(node.config.prompt||'Summarize this input: {{input}}').replaceAll('{{input}}',typeof value==='string'?value:JSON.stringify(value)).slice(0,8000); const response=await fetch(endpoint+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,prompt,stream:false}),signal:AbortSignal.timeout(120000)}); const data=await response.json(); if(!response.ok)throw new Error(data.error||'Local AI model request failed'); value={response:data.response,model:data.model||model}; detail='Generated response using local Ollama model'; }
+
     values.set(id, value);
     trace.push({ nodeId: id, type: node.type, status: 'success', detail, output: value });
     const next = outgoing.get(id) || [];
