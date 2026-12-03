@@ -179,6 +179,75 @@ async function slackApi(method,payload){
  const d=await r.json();if(!d.ok)throw new Error('Slack: '+(d.error||'request failed'));return d;
 }
 
+
+const CONDITION_OPERATORS = new Set(['equals','not_equals','greater_than','greater_or_equal','less_than','less_or_equal','contains','not_contains','starts_with','ends_with','is_empty','is_not_empty','is_null','is_not_null','before','after','on_or_before','on_or_after']);
+function readPath(source, pathValue) {
+  if (!pathValue) return source;
+  return String(pathValue).split('.').reduce((value, key) => value == null ? undefined : value[key], source);
+}
+function resolveConditionOperand(operand, input, variables) {
+  if (!operand || typeof operand !== 'object' || Array.isArray(operand)) return operand;
+  if (operand.source === 'variable') {
+    if (!variables.has(String(operand.name || ''))) throw new Error('Condition variable is not set: ' + String(operand.name || ''));
+    return readPath(variables.get(String(operand.name)), operand.path);
+  }
+  if (operand.source === 'input') return readPath(input, operand.path);
+  if (operand.source === 'literal') return operand.value;
+  throw new Error('Condition operand source must be literal, input or variable');
+}
+function compareConditionValues(left, right, operator, valueType='auto') {
+  if (!CONDITION_OPERATORS.has(operator)) throw new Error('Unsupported condition operator: ' + operator);
+  if (operator === 'is_null') return left === null || left === undefined;
+  if (operator === 'is_not_null') return left !== null && left !== undefined;
+  if (operator === 'is_empty') return left == null || left === '' || (Array.isArray(left) && left.length === 0) || (typeof left === 'object' && left !== null && !Array.isArray(left) && Object.keys(left).length === 0);
+  if (operator === 'is_not_empty') return !(left == null || left === '' || (Array.isArray(left) && left.length === 0) || (typeof left === 'object' && left !== null && !Array.isArray(left) && Object.keys(left).length === 0));
+  if (left == null || right == null) return operator === 'not_equals' && left !== right;
+  if (valueType === 'number' || (valueType === 'auto' && ['greater_than','greater_or_equal','less_than','less_or_equal'].includes(operator))) {
+    const a=Number(left), b=Number(right);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+    if(operator==='greater_than')return a>b;if(operator==='greater_or_equal')return a>=b;if(operator==='less_than')return a<b;if(operator==='less_or_equal')return a<=b;
+    return operator==='equals'?a===b:operator==='not_equals'?a!==b:false;
+  }
+  if (valueType === 'date' || ['before','after','on_or_before','on_or_after'].includes(operator)) {
+    const a=Date.parse(String(left)), b=Date.parse(String(right));
+    if(!Number.isFinite(a)||!Number.isFinite(b))return false;
+    if(operator==='before')return a<b;if(operator==='after')return a>b;if(operator==='on_or_before')return a<=b;if(operator==='on_or_after')return a>=b;
+    return operator==='equals'?a===b:operator==='not_equals'?a!==b:false;
+  }
+  if (valueType === 'boolean') {
+    const parse=v=>v===true||v===1||String(v).toLowerCase()==='true';
+    const a=parse(left),b=parse(right);
+    return operator==='equals'?a===b:operator==='not_equals'?a!==b:false;
+  }
+  const a=typeof left==='string'?left:String(left), b=typeof right==='string'?right:String(right);
+  const x=valueType==='text'||valueType==='auto'?a.toLocaleLowerCase():a, y=valueType==='text'||valueType==='auto'?b.toLocaleLowerCase():b;
+  if(operator==='equals')return x===y;if(operator==='not_equals')return x!==y;
+  if(operator==='contains')return x.includes(y);if(operator==='not_contains')return !x.includes(y);
+  if(operator==='starts_with')return x.startsWith(y);if(operator==='ends_with')return x.endsWith(y);
+  return false;
+}
+function evaluateConditionTree(tree, input, variables, depth=0, evidence=[]) {
+  if(depth>8)throw new Error('Condition groups may be nested up to 8 levels');
+  if(!tree||typeof tree!=='object'||Array.isArray(tree))throw new Error('Condition rules must be a group or comparison object');
+  if(tree.type==='group'||Array.isArray(tree.conditions)) {
+    const logic=String(tree.logic||'AND').toUpperCase();
+    if(!['AND','OR'].includes(logic))throw new Error('Condition group logic must be AND or OR');
+    if(!Array.isArray(tree.conditions)||tree.conditions.length<1||tree.conditions.length>20)throw new Error('Each condition group must contain 1 to 20 rules');
+    const results=tree.conditions.map(child=>evaluateConditionTree(child,input,variables,depth+1,evidence));
+    return logic==='AND'?results.every(Boolean):results.some(Boolean);
+  }
+  const operator=String(tree.operator||'equals'), valueType=String(tree.valueType||'auto');
+  const left=resolveConditionOperand(tree.left,input,variables);
+  const right=resolveConditionOperand(tree.right,input,variables);
+  const matched=compareConditionValues(left,right,operator,valueType);
+  evidence.push({left,right,operator,valueType,matched,description:`${JSON.stringify(left)} ${operator} ${JSON.stringify(right)} → ${matched?'TRUE':'FALSE'}`});
+  return matched;
+}
+function normalizeConditionTree(config) {
+  if(config.rules){let parsed;try{parsed=typeof config.rules==='string'?JSON.parse(config.rules):config.rules;}catch{throw new Error('Condition rules must be valid JSON');}return parsed;}
+  return {type:'group',logic:'AND',conditions:[{left:{source:'input'},operator:String(config.operator||'contains'),right:{source:'literal',value:config.compareValue??config.contains??''},valueType:config.valueType||'auto'}]};
+}
+
 export function renderTemplate(template, input) {
   const incoming = typeof input === 'string' ? input : (input?.response ?? input?.text ?? JSON.stringify(input ?? ''));
   return String(template || '{{input}}').replaceAll('{{input}}', String(incoming)).slice(0, 100000);
@@ -224,18 +293,11 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
       value = { text: template.replaceAll('{{hostname}}', os.hostname()).replaceAll('{{platform}}', process.platform), previous: value };
       detail = 'Generated text from the configured template';
     } else if (node.type === 'condition') {
-      const actual = value?.value ?? value?.text ?? value;
-      const expected = node.config.compareValue ?? node.config.contains ?? '';
-      const operator = String(node.config.operator || 'contains');
-      let matched;
-      if (operator === 'equals') matched = String(actual ?? '').toLowerCase() === String(expected).toLowerCase();
-      else if (operator === 'not_equals') matched = String(actual ?? '').toLowerCase() !== String(expected).toLowerCase();
-      else if (operator === 'greater_than' || operator === 'less_than') { const a = Number(actual), b = Number(expected); matched = Number.isFinite(a) && Number.isFinite(b) && (operator === 'greater_than' ? a > b : a < b); }
-      else if (operator === 'is_empty') matched = actual == null || String(actual).length === 0;
-      else if (operator === 'is_not_empty') matched = actual != null && String(actual).length > 0;
-      else { const comparable = actual && typeof actual === 'object' ? JSON.stringify(actual) : String(actual ?? ''); matched = comparable.toLowerCase().includes(String(expected).toLowerCase()); }
-      value = { matched, checked: actual, operator, expected }; selected = matched ? 'true' : 'false';
-      detail = matched ? 'Condition matched · True path selected' : 'Condition did not match · False path selected';
+      const tree=normalizeConditionTree(node.config), evidence=[];
+      const matched=evaluateConditionTree(tree,value,variables,0,evidence);
+      selected=matched?'true':'false';
+      value={matched,route:selected,checked:evidence,expression:tree};
+      detail=`Condition ${matched?'TRUE':'FALSE'} · ${selected.toUpperCase()} path selected · ${evidence.length} comparison(s) evaluated`;
     } else if (node.type === 'switch') {
       let cases; try { cases = JSON.parse(String(node.config.cases || '[{"value":"Approved"},{"value":"Rejected"}]')); } catch { throw new Error('Switch cases must be valid JSON'); }
       if (!Array.isArray(cases) || cases.length < 1 || cases.length > 3) throw new Error('Switch supports 1 to 3 cases');
