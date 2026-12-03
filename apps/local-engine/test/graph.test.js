@@ -86,7 +86,7 @@ test('creates timestamps and joins text using safe configured values',async()=>{
 });
 
 test('executes CSV parsing and file workspace writes',async()=>{
- const workflow={name:'CSV and files',nodes:[node('start','manual_trigger'),node('parse','csv_parse',{csv:'item,qty\\nPen,4'}),node('save','save_result')],edges:[edge('start','parse'),edge('parse','save')]};
+ const workflow={name:'CSV and files',nodes:[node('start','manual_trigger'),node('parse','csv_parse',{csv:'item,qty\nPen,4'}),node('save','save_result')],edges:[edge('start','parse'),edge('parse','save')]};
  const result=await executeGraph(normalizeWorkflow(workflow));
  assert.deepEqual(result.output,[['item','qty'],['Pen','4']]);
 });
