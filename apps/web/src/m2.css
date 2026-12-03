@@ -312,3 +312,6 @@
 .aaos-database_query{--orb-a:#69c9ff;--orb-b:#315cba;border-color:#548ad077}
 .aaos-integrations{overflow:auto}.aaos-integration-card button:disabled{opacity:.45;cursor:not-allowed}
 .aaos-integration-card button:hover,.aaos-integrations>header button:hover{border-color:#5d9ecf;background:#173550}
+
+.aaos-node .aaos-approval{display:flex;flex-direction:row;align-items:flex-start;gap:7px;color:#f3c989;font-size:10px;line-height:1.35;padding:7px 8px;background:rgba(108,69,20,.16);border:1px solid rgba(240,180,90,.25);border-radius:7px}
+.aaos-node .aaos-approval input{width:13px;height:13px;margin:0;accent-color:#e8ad57;flex:0 0 auto}
