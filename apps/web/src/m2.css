@@ -304,3 +304,11 @@
 .aaos-integration-card label{display:grid;gap:6px;color:#a9bfd5;font-size:12px}.aaos-integration-card input{width:100%;box-sizing:border-box;background:#07111e;border:1px solid #304760;border-radius:7px;padding:10px;color:#e8f2ff}
 .aaos-integration-card>button{justify-self:start}.aaos-integration-actions{display:flex;gap:8px}.aaos-integration-actions button{font-size:11px}
 .aaos-integration-footnote{max-width:1100px;margin:20px auto;display:flex;gap:8px;align-items:center;font-size:12px}
+
+.aaos-gsheets_read,.aaos-gsheets_append,.aaos-gsheets_update{--orb-a:#65d8a4;--orb-b:#168e70;border-color:#3ab98a77}
+.aaos-excel_read,.aaos-excel_write{--orb-a:#a5e66b;--orb-b:#32964f;border-color:#80ca6b77}
+.aaos-gmail_search,.aaos-gmail_read,.aaos-gmail_draft,.aaos-gmail_send{--orb-a:#ff8b8b;--orb-b:#db466e;border-color:#d95e7777}
+.aaos-slack_read,.aaos-slack_send{--orb-a:#d99aff;--orb-b:#8058d8;border-color:#a77bdb77}
+.aaos-database_query{--orb-a:#69c9ff;--orb-b:#315cba;border-color:#548ad077}
+.aaos-integrations{overflow:auto}.aaos-integration-card button:disabled{opacity:.45;cursor:not-allowed}
+.aaos-integration-card button:hover,.aaos-integrations>header button:hover{border-color:#5d9ecf;background:#173550}
