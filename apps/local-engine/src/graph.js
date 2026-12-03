@@ -241,11 +241,13 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
       } else {
         const max = Number(node.config.maxIterations ?? 10);
         if (!Number.isInteger(max) || max < 1 || max > 100) throw new Error('Loop maximum iterations must be between 1 and 100');
+        let loopInput = value;
         for (let index = 0; index < max; index++) {
-          const bodyResult = await executeGraph(bodyGraph, capabilityReader, { initialValue: value, variables });
+          const bodyResult = await executeGraph(bodyGraph, capabilityReader, { initialValue: loopInput, variables });
           const steps = bodyResult.steps.filter(step => step.nodeId !== '__aaos_loop_trigger__' && step.nodeId !== '__aaos_loop_save__');
           trace.push(...steps.map(step => ({ ...step, loopId: id, iteration: index + 1 })));
           iterations.push({ index: index + 1, output: bodyResult.output });
+          loopInput = bodyResult.output;
           if (steps.some(step => step.type === 'loop_exit')) break;
         }
         value = { results: iterations, iterations: iterations.length, maxIterations: max, completed: true };
