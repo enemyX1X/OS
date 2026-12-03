@@ -72,7 +72,7 @@ if errorlevel 1 (
 
 echo.
 echo Update complete. Opening the AAOS Local Engine terminal...
-start "AAOS Local Engine" cmd /k "cd /d ""%REPO%\apps\local-engine"" && set ""AAOS_WEB_ORIGIN=%WEB_ORIGIN%"" && npm start"
+start "AAOS Local Engine" /D "%REPO%\apps\local-engine" cmd /k "set AAOS_WEB_ORIGIN=%WEB_ORIGIN%&& npm start"
 echo.
 echo [SUCCESS] Engine terminal opened. Keep it running.
 echo Return to the AAOS website and click Connect engine.
