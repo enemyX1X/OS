@@ -255,7 +255,7 @@ function validateConditionTree(tree, depth=0, budget={count:0}) {
   }
   if(!CONDITION_OPERATORS.has(String(tree.operator||'equals')))throw new Error('Unsupported condition operator: '+String(tree.operator));
   if(!['auto','number','text','date','boolean'].includes(String(tree.valueType||'auto')))throw new Error('Condition value type must be auto, number, text, date or boolean');
-  for(const side of ['left','right']){const operand=tree[side];if(!operand||typeof operand!=='object'||!['literal','input','variable'].includes(operand.source))throw new Error('Each condition needs left and right operands with literal, input or variable sources');if(operand.source==='variable'&&!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(operand.name||'')))throw new Error('Condition variable references need a valid variable name');}
+  for(const side of ['left','right']){const unary=['is_empty','is_not_empty','is_null','is_not_null'].includes(String(tree.operator||''));const operand=tree[side];if(side==='right'&&unary&&!operand)continue;if(!operand||typeof operand!=='object'||!['literal','input','variable'].includes(operand.source))throw new Error('Each condition needs left and right operands with literal, input or variable sources');if(operand.source==='variable'&&!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(operand.name||'')))throw new Error('Condition variable references need a valid variable name');}
 }
 function normalizeConditionTree(config) {
   if(config.rules){let parsed;try{parsed=typeof config.rules==='string'?JSON.parse(config.rules):config.rules;}catch{throw new Error('Condition rules must be valid JSON');}return parsed;}
