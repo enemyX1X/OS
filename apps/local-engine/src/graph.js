@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getSecret, putSecret } from './vault.js';
 
-export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'switch', 'wait', 'filter_rows', 'variable_set', 'variable_increase', 'variable_decrease', 'data_table_create', 'data_table_filter', 'data_table_sort', 'data_table_to_json', 'json_to_data_table', 'list_create', 'list_add', 'list_remove', 'list_sort', 'list_merge', 'list_reverse', 'list_unique', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text', 'file_read', 'file_write', 'file_list', 'csv_parse', 'csv_stringify', 'http_request', 'webhook_send', 'ai_agent', 'gsheets_read', 'gsheets_append', 'gsheets_update', 'excel_read', 'excel_write', 'gmail_search', 'gmail_read', 'gmail_draft', 'gmail_send', 'slack_read', 'slack_send', 'database_query']);
+export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'switch', 'for_each', 'loop', 'loop_next', 'loop_exit', 'wait', 'filter_rows', 'variable_set', 'variable_increase', 'variable_decrease', 'data_table_create', 'data_table_filter', 'data_table_sort', 'data_table_to_json', 'json_to_data_table', 'list_create', 'list_add', 'list_remove', 'list_sort', 'list_merge', 'list_reverse', 'list_unique', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text', 'file_read', 'file_write', 'file_list', 'csv_parse', 'csv_stringify', 'http_request', 'webhook_send', 'ai_agent', 'gsheets_read', 'gsheets_append', 'gsheets_update', 'excel_read', 'excel_write', 'gmail_search', 'gmail_read', 'gmail_draft', 'gmail_send', 'slack_read', 'slack_send', 'database_query']);
 
 export function normalizeWorkflow(workflow) {
   if (!workflow || typeof workflow !== 'object') throw new Error('Workflow definition is required');
@@ -28,12 +28,16 @@ export function normalizeWorkflow(workflow) {
     if (!ids.has(edge.source) || !ids.has(edge.target) || edge.source === edge.target) throw new Error('A connection refers to an invalid node');
     const sourceType = nodes.find(n => n.id === edge.source)?.type;
     if (!legacy && sourceType === 'condition' && !['true', 'false'].includes(edge.sourceHandle)) throw new Error('Connect Condition nodes using their True or False output');
+    if (!legacy && (sourceType === 'for_each' || sourceType === 'loop')) {
+      if (!['body', 'done'].includes(edge.sourceHandle)) throw new Error('Connect loop nodes using their Body or Done output');
+    }
     if (!legacy && sourceType === 'switch') {
       let cases; try { cases = JSON.parse(String(nodes.find(n => n.id === edge.source).config.cases || '[{"value":"Approved"},{"value":"Rejected"}]')); } catch { throw new Error('Switch cases must be valid JSON'); }
       const allowed = [...cases.map((_, i) => 'case' + i), 'default'];
       if (!allowed.includes(edge.sourceHandle)) throw new Error('Connect Switch nodes using a configured Case or Default output');
     }
-    if (sourceType !== 'condition' && sourceType !== 'switch' && edge.sourceHandle) throw new Error('Only Condition and Switch nodes have named outputs');
+    if (!['condition', 'switch', 'for_each', 'loop'].includes(sourceType) && edge.sourceHandle) throw new Error('This node does not have named outputs');
+    if ((sourceType === 'loop_next' || sourceType === 'loop_exit') && edges.some(e => e.source === edge.source)) throw new Error('Next iteration and Exit loop are terminal control nodes');
     if (nodes.find(n => n.id === edge.target)?.type === 'manual_trigger') throw new Error('Nothing can connect into the Manual trigger');
   }
   const incoming = new Map(nodes.map(n => [n.id, 0]));
@@ -74,6 +78,24 @@ export function normalizeWorkflow(workflow) {
       if (!edges.some(e => e.source === sw.id && e.sourceHandle === handle)) throw new Error('Connect every configured Switch case and its Default output');
       if (!reachesSave(sw.id, handle)) throw new Error('Every Switch output must reach Save result');
     }
+  }
+  for (const loopNode of (legacy ? [] : nodes.filter(n => n.type === 'for_each' || n.type === 'loop'))) {
+    for (const handle of ['body', 'done']) if (!edges.some(e => e.source === loopNode.id && e.sourceHandle === handle)) throw new Error('Connect the loop Body and Done outputs');
+    if (!reachesSave(loopNode.id, 'done')) throw new Error('The loop Done output must reach Save result');
+    const bodyStart = edges.find(e => e.source === loopNode.id && e.sourceHandle === 'body')?.target;
+    const bodySeen = new Set(), pending = bodyStart ? [bodyStart] : []; let hasControl = false;
+    while (pending.length) {
+      const current = pending.pop(); if (bodySeen.has(current)) continue; bodySeen.add(current);
+      const bodyNode = nodes.find(n => n.id === current); if (!bodyNode) continue;
+      if (bodyNode.type === 'loop_next' || bodyNode.type === 'loop_exit') { hasControl = true; continue; }
+      if (bodyNode.type === 'save_result') throw new Error('Loop body must end with Next iteration or Exit loop, not Save result');
+      edges.filter(e => e.source === current).forEach(e => pending.push(e.target));
+    }
+    if (!hasControl) throw new Error('Connect the loop Body path to Next iteration or Exit loop');
+  }
+  for (const control of nodes.filter(n => n.type === 'loop_next' || n.type === 'loop_exit')) {
+    if (edges.some(e => e.source === control.id)) throw new Error('Next iteration and Exit loop are terminal control nodes');
+    if (!edges.some(e => e.target === control.id)) throw new Error('Connect Next iteration or Exit loop inside a loop Body');
   }
   if (visited.size !== nodes.length) throw new Error('Every node must be connected to the Manual trigger');
   return { name, nodes, edges, legacy };
@@ -137,11 +159,36 @@ export function renderTemplate(template, input) {
   return String(template || '{{input}}').replaceAll('{{input}}', String(incoming)).slice(0, 100000);
 }
 
-export async function executeGraph(definition, capabilityReader = () => ({ hostname: os.hostname(), platform: process.platform })) {
+export async function executeGraph(definition, capabilityReader = () => ({ hostname: os.hostname(), platform: process.platform }), runtime = {}) {
   const byId = new Map(definition.nodes.map(n => [n.id, n]));
   const outgoing = new Map(definition.nodes.map(n => [n.id, definition.edges.filter(e => e.source === n.id)]));
-  const trace = [], values = new Map(), variables = new Map();
-  const queue = [definition.nodes.find(n => n.type === 'manual_trigger').id];
+  const trace = [], values = new Map(), variables = runtime.variables || new Map();
+  const triggerId = definition.nodes.find(n => n.type === 'manual_trigger').id;
+  values.set(triggerId, runtime.initialValue ?? { startedAt: new Date().toISOString() });
+  const queue = [triggerId];
+  function buildLoopBody(loopNode) {
+    const bodyEdge = (outgoing.get(loopNode.id) || []).find(e => e.sourceHandle === 'body');
+    if (!bodyEdge) throw new Error('Loop Body connection is missing');
+    const bodyIds = new Set(), pending = [bodyEdge.target];
+    while (pending.length) {
+      const current = pending.pop(); if (bodyIds.has(current)) continue;
+      const currentNode = byId.get(current); if (!currentNode) continue;
+      bodyIds.add(current);
+      if (currentNode.type === 'loop_next' || currentNode.type === 'loop_exit') continue;
+      if (currentNode.type === 'save_result') throw new Error('Save result cannot be placed inside a loop Body');
+      for (const edge of outgoing.get(current) || []) pending.push(edge.target);
+    }
+    const bodyNodes = [...bodyIds].map(id => byId.get(id));
+    const syntheticStart = '__aaos_loop_trigger__', syntheticSave = '__aaos_loop_save__';
+    if (bodyIds.has(syntheticStart) || bodyIds.has(syntheticSave)) throw new Error('Reserved loop node ID collision');
+    const bodyEdges = definition.edges.filter(e => bodyIds.has(e.source) && bodyIds.has(e.target));
+    const terminals = bodyNodes.filter(n => n.type === 'loop_next' || n.type === 'loop_exit');
+    if (!terminals.length) throw new Error('Loop Body must reach Next iteration or Exit loop');
+    return { name: definition.name + ' · loop body', legacy: false,
+      nodes: [{ id: syntheticStart, type: 'manual_trigger', config: {} }, ...bodyNodes, { id: syntheticSave, type: 'save_result', config: {} }],
+      edges: [{ id: 'loop-entry', source: syntheticStart, target: bodyEdge.target, sourceHandle: null }, ...bodyEdges, ...terminals.map(n => ({ id: 'loop-terminal-' + n.id, source: n.id, target: syntheticSave, sourceHandle: null }))]
+    };
+  }
   while (queue.length) {
     const id = queue.shift(), node = byId.get(id);
     let value = values.get(id) ?? { startedAt: new Date().toISOString() }, detail = '', selected = null;
@@ -172,6 +219,38 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
       selected = match >= 0 ? 'case' + match : 'default';
       value = { value: actual, matchedCase: match >= 0 ? cases[match].value : null, route: selected };
       detail = match >= 0 ? 'Switch matched case ' + (match + 1) : 'Switch selected Default output';
+    } else if (node.type === 'for_each' || node.type === 'loop') {
+      const bodyGraph = buildLoopBody(node); const iterations = [];
+      if (node.type === 'for_each') {
+        let source = Array.isArray(value) ? value : node.config.items ? JSON.parse(String(node.config.items)) : null;
+        if (!Array.isArray(source)) throw new Error('For Each expects a list or a table as input');
+        if (source.length && Array.isArray(source[0])) {
+          const headers = source[0].map(h => String(h));
+          source = source.slice(1).map(row => Object.fromEntries(headers.map((h, i) => [h, row?.[i] ?? null])));
+        }
+        if (source.length > 500) throw new Error('For Each is limited to 500 items per run');
+        for (let index = 0; index < source.length; index++) {
+          const bodyResult = await executeGraph(bodyGraph, capabilityReader, { initialValue: source[index], variables });
+          const steps = bodyResult.steps.filter(step => step.nodeId !== '__aaos_loop_trigger__' && step.nodeId !== '__aaos_loop_save__');
+          trace.push(...steps.map(step => ({ ...step, loopId: id, iteration: index + 1, itemIndex: index })));
+          iterations.push({ index, item: source[index], output: bodyResult.output });
+          if (steps.some(step => step.type === 'loop_exit')) break;
+        }
+        value = { items: source, results: iterations, iterations: iterations.length, completed: true };
+        detail = 'Processed ' + iterations.length + ' of ' + source.length + ' items';
+      } else {
+        const max = Number(node.config.maxIterations ?? 10);
+        if (!Number.isInteger(max) || max < 1 || max > 100) throw new Error('Loop maximum iterations must be between 1 and 100');
+        for (let index = 0; index < max; index++) {
+          const bodyResult = await executeGraph(bodyGraph, capabilityReader, { initialValue: value, variables });
+          const steps = bodyResult.steps.filter(step => step.nodeId !== '__aaos_loop_trigger__' && step.nodeId !== '__aaos_loop_save__');
+          trace.push(...steps.map(step => ({ ...step, loopId: id, iteration: index + 1 })));
+          iterations.push({ index: index + 1, output: bodyResult.output });
+          if (steps.some(step => step.type === 'loop_exit')) break;
+        }
+        value = { results: iterations, iterations: iterations.length, maxIterations: max, completed: true };
+        detail = 'Completed ' + iterations.length + ' bounded loop iterations';
+      }
     } else if (node.type === 'wait') {
       const ms = Number(node.config.milliseconds ?? 1000);
       if (!Number.isInteger(ms) || ms < 0 || ms > 30000) throw new Error('Wait duration must be between 0 and 30000 milliseconds');
@@ -251,6 +330,8 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
     else if (node.type === 'text_lowercase') { const raw = value?.text ?? value; value = String(raw ?? '').toLowerCase(); detail = 'Converted text to lowercase'; }
     else if (node.type === 'text_length') { const raw = value?.text ?? value; value = String(raw ?? '').length; detail = 'Counted text characters'; }
     else if (node.type === 'join_text') { const raw = value?.text ?? value; value = [String(raw ?? ''), String(node.config.suffix ?? '')].filter(Boolean).join(String(node.config.separator ?? ' ')); detail = 'Joined text with the configured suffix'; }
+    else if (node.type === 'loop_next') detail = 'Advanced to the next loop iteration';
+    else if (node.type === 'loop_exit') detail = 'Exited the current loop';
     else if (node.type === 'save_result') detail = 'Output recorded in local execution history';
 
     else if (node.type === 'file_read') { value=fs.readFileSync(workspacePath(node.config.path),'utf8'); detail='Read UTF-8 file from AAOS workspace'; }
