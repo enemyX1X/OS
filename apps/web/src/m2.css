@@ -291,3 +291,16 @@
 .aaos-node-head{position:relative;padding-right:23px}
 .aaos-node-remove{position:absolute;right:0;top:-2px;width:20px;height:20px;border:1px solid rgba(255,116,133,.35);border-radius:6px;background:rgba(93,27,47,.5);color:#ff9cae;font-size:16px;line-height:16px;cursor:pointer;opacity:.55;transition:opacity .15s,background .15s,transform .15s}
 .aaos-node:hover .aaos-node-remove,.aaos-node-remove:focus-visible{opacity:1;background:rgba(170,40,75,.55);transform:scale(1.08)}
+
+.aaos-integrations{min-height:100vh;background:radial-gradient(ellipse at 15% 0%,#153450 0%,#081321 48%,#050b14 100%);color:#e9f2ff;padding:24px;box-sizing:border-box;font-family:inherit}
+.aaos-integrations>header{display:flex;align-items:flex-start;gap:18px;margin:0 auto 22px;max-width:1100px}
+.aaos-integrations>header button,.aaos-integration-card button{display:inline-flex;align-items:center;gap:7px;border:1px solid #35506b;background:#10243a;color:#dcecff;border-radius:8px;padding:9px 12px;cursor:pointer}
+.aaos-integrations h2{margin:0;font-size:25px}.aaos-integrations p{color:#9eb4ca;margin:5px 0}
+.aaos-vault-note{max-width:1100px;margin:0 auto 18px;display:flex;gap:12px;align-items:center;padding:14px;border:1px solid #286e67;border-radius:12px;background:#0d2b2a}
+.aaos-vault-note svg{color:#5de4ba}.aaos-vault-note span{display:grid;gap:4px}.aaos-vault-note small{color:#a8c9c4}
+.aaos-integration-card{max-width:1100px;margin:12px auto;padding:16px;border:1px solid #263c55;border-radius:12px;background:linear-gradient(135deg,#101f31,#0b1624);display:grid;gap:12px}
+.aaos-integration-title{display:flex;justify-content:space-between;gap:14px;align-items:center}.aaos-integration-title>div{display:grid;gap:4px}.aaos-integration-title small,.aaos-integration-card small{color:#91a9c2}
+.aaos-integration-title>span{font-size:10px;letter-spacing:.1em;padding:5px 8px;border-radius:20px}.aaos-integration-title .connected{color:#6ef0bc;background:#124438}.aaos-integration-title .disconnected{color:#b4c1d0;background:#1a2a3d}
+.aaos-integration-card label{display:grid;gap:6px;color:#a9bfd5;font-size:12px}.aaos-integration-card input{width:100%;box-sizing:border-box;background:#07111e;border:1px solid #304760;border-radius:7px;padding:10px;color:#e8f2ff}
+.aaos-integration-card>button{justify-self:start}.aaos-integration-actions{display:flex;gap:8px}.aaos-integration-actions button{font-size:11px}
+.aaos-integration-footnote{max-width:1100px;margin:20px auto;display:flex;gap:8px;align-items:center;font-size:12px}
