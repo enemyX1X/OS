@@ -277,3 +277,13 @@
 @keyframes aaos-orb-success{0%{transform:scale(.75)}55%{transform:scale(1.22)}100%{transform:scale(1)}}
 @keyframes aaos-orb-error{0%,100%{transform:translateX(0)}25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
 @media(prefers-reduced-motion:reduce){.aaos-orb,.aaos-orb:before,.aaos-orb:after,.aaos-orb i{animation:none!important}}
+
+/* Per-family energy cores: node class owns the palette; orb inherits it. */
+.aaos-file_read,.aaos-file_write,.aaos-file_list{--orb-a:#64e5b7;--orb-b:#168e83;border-color:#2c927d66}
+.aaos-csv_parse,.aaos-csv_stringify{--orb-a:#9ce66d;--orb-b:#36a85d;border-color:#8cce6366}
+.aaos-http_request{--orb-a:#62c9ff;--orb-b:#2864dc;border-color:#4c9cdb77}
+.aaos-webhook_send{--orb-a:#ff9c68;--orb-b:#e34f91;border-color:#e2768b77}
+.aaos-ai_agent{--orb-a:#d28aff;--orb-b:#6c54ff;border-color:#a77bff77}
+.aaos-file_read .aaos-orb,.aaos-file_write .aaos-orb,.aaos-file_list .aaos-orb{filter:hue-rotate(0deg)}
+.aaos-node textarea,.aaos-node select{width:100%;box-sizing:border-box;background:rgba(4,12,23,.9);border:1px solid rgba(100,144,183,.32);border-radius:6px;color:#e8edf8;padding:8px;font:10px 'DM Sans',sans-serif}
+.aaos-node label{display:flex;flex-direction:column;gap:6px;margin-top:9px}
