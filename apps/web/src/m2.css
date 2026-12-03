@@ -315,3 +315,11 @@
 
 .aaos-node .aaos-approval{display:flex;flex-direction:row;align-items:flex-start;gap:7px;color:#f3c989;font-size:10px;line-height:1.35;padding:7px 8px;background:rgba(108,69,20,.16);border:1px solid rgba(240,180,90,.25);border-radius:7px}
 .aaos-node .aaos-approval input{width:13px;height:13px;margin:0;accent-color:#e8ad57;flex:0 0 auto}
+
+/* Variables, tables and list actions */
+.aaos-variable_set,.aaos-variable_increase,.aaos-variable_decrease{--orb-a:#ffcf70;--orb-b:#b86b25;border-color:#d69a5277}
+.aaos-data_table_create,.aaos-data_table_filter,.aaos-data_table_sort,.aaos-data_table_to_json,.aaos-json_to_data_table{--orb-a:#62e5d5;--orb-b:#168eaa;border-color:#49c9d077}
+.aaos-list_create,.aaos-list_add,.aaos-list_remove,.aaos-list_sort,.aaos-list_merge,.aaos-list_reverse,.aaos-list_unique{--orb-a:#bd9bff;--orb-b:#6946c8;border-color:#9975e877}
+.lib-variable_set .m2-lib-orb,.lib-variable_increase .m2-lib-orb,.lib-variable_decrease .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#ffcf70 15%,#9b5d24 44%,#0a1429 73%)}
+.lib-data_table_create .m2-lib-orb,.lib-data_table_filter .m2-lib-orb,.lib-data_table_sort .m2-lib-orb,.lib-data_table_to_json .m2-lib-orb,.lib-json_to_data_table .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#62e5d5 15%,#176d83 44%,#0a1429 73%)}
+.lib-list_create .m2-lib-orb,.lib-list_add .m2-lib-orb,.lib-list_remove .m2-lib-orb,.lib-list_sort .m2-lib-orb,.lib-list_merge .m2-lib-orb,.lib-list_reverse .m2-lib-orb,.lib-list_unique .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#bd9bff 15%,#6946c8 44%,#0a1429 73%)}
