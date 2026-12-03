@@ -48,7 +48,6 @@ export function normalizeWorkflow(workflow) {
     active.delete(id); visited.add(id);
   };
   walk(trigger.id);
-  if (visited.size !== nodes.length) throw new Error('Every node must be connected to the Manual trigger');
   if (!nodes.some(n => n.type === 'save_result' && visited.has(n.id))) throw new Error('Connect at least one Save result node to the workflow');
   const saves = new Set(nodes.filter(n => n.type === 'save_result').map(n => n.id));
   const reachesSave = (start, handle) => {
@@ -76,6 +75,7 @@ export function normalizeWorkflow(workflow) {
       if (!reachesSave(sw.id, handle)) throw new Error('Every Switch output must reach Save result');
     }
   }
+  if (visited.size !== nodes.length) throw new Error('Every node must be connected to the Manual trigger');
   return { name, nodes, edges, legacy };
 }
 
@@ -161,7 +161,7 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
       else if (operator === 'greater_than' || operator === 'less_than') { const a = Number(actual), b = Number(expected); matched = Number.isFinite(a) && Number.isFinite(b) && (operator === 'greater_than' ? a > b : a < b); }
       else if (operator === 'is_empty') matched = actual == null || String(actual).length === 0;
       else if (operator === 'is_not_empty') matched = actual != null && String(actual).length > 0;
-      else matched = String(actual ?? JSON.stringify(actual) ?? '').toLowerCase().includes(String(expected).toLowerCase());
+      else { const comparable = actual && typeof actual === 'object' ? JSON.stringify(actual) : String(actual ?? ''); matched = comparable.toLowerCase().includes(String(expected).toLowerCase()); }
       value = { matched, checked: actual, operator, expected }; selected = matched ? 'true' : 'false';
       detail = matched ? 'Condition matched · True path selected' : 'Condition did not match · False path selected';
     } else if (node.type === 'switch') {
