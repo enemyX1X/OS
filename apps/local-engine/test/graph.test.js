@@ -302,6 +302,6 @@ test('Condition branches can terminate at loop controls inside a loop body',asyn
   edge('work','next'),edge('each','save','done')
  ]};
  const result=await executeGraph(normalizeWorkflow(workflow));
- assert.deepEqual(result.output.results.map(item=>item.output),['PASS']);
+ assert.deepEqual(result.output.results.map(item=>item.output.text),['PASS']);
  assert.equal(result.steps.find(step=>step.nodeId==='check').iteration,1);
 });
