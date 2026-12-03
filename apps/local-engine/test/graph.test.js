@@ -223,3 +223,69 @@ test('bounds wait nodes to 30 seconds',async()=>{
  const unsafe={...workflow,nodes:[...workflow.nodes.slice(0,2).map(n=>n.id==='pause'?node('pause','wait',{milliseconds:'30001'}):n),workflow.nodes[2]]};
  await assert.rejects(()=>executeGraph(normalizeWorkflow(unsafe)),/between 0 and 30000/);
 });
+
+
+test('For Each processes every list item and records each iteration separately',async()=>{
+ const workflow={name:'For Each list',nodes:[
+  node('start','manual_trigger'),node('items','json_parse',{json:'[1,2,3]'}),
+  node('each','for_each'),node('work','math',{operand:'10'}),
+  node('next','loop_next'),node('save','save_result')
+ ],edges:[
+  edge('start','items'),edge('items','each'),edge('each','work','body'),
+  edge('work','next'),edge('each','save','done')
+ ]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.output.results.map(item=>item.output),[11,12,13]);
+ const iterations=result.steps.filter(step=>step.nodeId==='work');
+ assert.deepEqual(iterations.map(step=>step.iteration),[1,2,3]);
+ assert.deepEqual(iterations.map(step=>step.output),[11,12,13]);
+});
+
+test('For Each converts table rows into named objects for the body',async()=>{
+ const rows=[['SKU','Qty'],['PEN',4],['BOOK',2]];
+ const workflow={name:'For Each table',nodes:[
+  node('start','manual_trigger'),node('table','json_parse',{json:JSON.stringify(rows)}),
+  node('each','for_each'),node('work','text_length'),node('next','loop_next'),node('save','save_result')
+ ],edges:[
+  edge('start','table'),edge('table','each'),edge('each','work','body'),
+  edge('work','next'),edge('each','save','done')
+ ]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.output.items,[{SKU:'PEN',Qty:4},{SKU:'BOOK',Qty:2}]);
+ assert.equal(result.output.iterations,2);
+});
+
+test('Loop repeats sequentially and stops at its configured maximum',async()=>{
+ const workflow={name:'Bounded loop',nodes:[
+  node('start','manual_trigger'),node('set','variable_set',{name:'count',value:'0'}),
+  node('loop','loop',{maxIterations:'3'}),node('inc','variable_increase',{name:'count',amount:'1'}),
+  node('next','loop_next'),node('save','save_result')
+ ],edges:[
+  edge('start','set'),edge('set','loop'),edge('loop','inc','body'),
+  edge('inc','next'),edge('loop','save','done')
+ ]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.deepEqual(result.output.results.map(item=>item.output),[1,2,3]);
+ assert.equal(result.output.iterations,3);
+ assert.deepEqual(result.steps.filter(step=>step.nodeId==='inc').map(step=>step.iteration),[1,2,3]);
+});
+
+test('Exit loop stops early and invalid loop wiring is rejected',async()=>{
+ const workflow={name:'Early exit',nodes:[
+  node('start','manual_trigger'),node('loop','loop',{maxIterations:'8'}),
+  node('exit','loop_exit'),node('save','save_result')
+ ],edges:[edge('start','loop'),edge('loop','exit','body'),edge('loop','save','done')]};
+ const result=await executeGraph(normalizeWorkflow(workflow));
+ assert.equal(result.output.iterations,1);
+ assert.equal(result.steps.filter(step=>step.type==='loop_exit').length,1);
+ const invalid={...workflow,edges:workflow.edges.filter(e=>e.sourceHandle!=='body')};
+ assert.throws(()=>normalizeWorkflow(invalid),/Body and Done/);
+});
+
+test('Loop iteration maximum is capped at 100',()=>{
+ const workflow={name:'Unsafe loop',nodes:[
+  node('start','manual_trigger'),node('loop','loop',{maxIterations:'101'}),
+  node('next','loop_next'),node('save','save_result')
+ ],edges:[edge('start','loop'),edge('loop','next','body'),edge('loop','save','done')]};
+ assert.throws(()=>executeGraph(normalizeWorkflow(workflow)),/maximum iterations must be between 1 and 100/);
+});
