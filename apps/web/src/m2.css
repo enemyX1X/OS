@@ -323,3 +323,13 @@
 .lib-variable_set .m2-lib-orb,.lib-variable_increase .m2-lib-orb,.lib-variable_decrease .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#ffcf70 15%,#9b5d24 44%,#0a1429 73%)}
 .lib-data_table_create .m2-lib-orb,.lib-data_table_filter .m2-lib-orb,.lib-data_table_sort .m2-lib-orb,.lib-data_table_to_json .m2-lib-orb,.lib-json_to_data_table .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#62e5d5 15%,#176d83 44%,#0a1429 73%)}
 .lib-list_create .m2-lib-orb,.lib-list_add .m2-lib-orb,.lib-list_remove .m2-lib-orb,.lib-list_sort .m2-lib-orb,.lib-list_merge .m2-lib-orb,.lib-list_reverse .m2-lib-orb,.lib-list_unique .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#bd9bff 15%,#6946c8 44%,#0a1429 73%)}
+
+
+/* Phase 2 control-flow node identities */
+.aaos-switch{--orb-a:#f5b86b;--orb-b:#e36b45;border-color:#e59b6377}
+.aaos-switch .aaos-orb:after{border-style:dashed}
+.aaos-wait{--orb-a:#64c7ff;--orb-b:#5267e8;border-color:#619de477}
+.lib-switch .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#f5b86b 15%,#8c4b32 44%,#0a1429 73%)}
+.lib-wait .m2-lib-orb{background:radial-gradient(circle at 32% 25%,#fff,#64c7ff 15%,#334b9b 44%,#0a1429 73%)}
+.aaos-switch .aaos-ports span:first-child{color:#ffd08b;text-shadow:0 0 9px #f5b86b66}
+.aaos-switch .aaos-ports span:last-child{color:#c3b5ff;text-shadow:0 0 9px #9b85ff66}
