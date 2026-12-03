@@ -136,7 +136,7 @@ const server = http.createServer(async (req, res) => {
       const row = db.prepare('SELECT name, definition FROM workflows WHERE id = ?').get(runMatch[1]);
       if (!row) return json(res, 404, { error:'Workflow not found' });
       const definition = JSON.parse(row.definition);
-      const result = executeGraph(normalizeWorkflow(definition));
+      const result = await executeGraph(normalizeWorkflow(definition));
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       db.prepare('INSERT INTO executions (id, workflow, status, result, created_at) VALUES (?, ?, ?, ?, ?)')
