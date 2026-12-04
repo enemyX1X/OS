@@ -123,3 +123,19 @@ Use this workflow to validate the engine before adding more integrations. It cre
 Expected sheet columns: `PO Number`, `Supplier`, `Item`, `Expected Delivery`, and `Status`. Dates must be parseable by JavaScript's date parser. The filter keeps rows where the expected delivery date is before today and status is not Received. Rules are combined with AND.
 
 For a connector-free smoke test, replace Google Sheets Read with a JSON Parse node containing a small table using those headers. Use a configured AI provider (local Ollama or a saved OpenAI/Anthropic key) and a connected Gmail account for the live draft step. A Gmail draft is a real external side effect, but it is not sent.
+
+
+## Local Document Intelligence
+
+The **Document Intelligence** workflow node uses the local file reader and OCR pipeline, then applies deterministic document classification and field extraction. It recognizes invoice, purchase order, receipt, contract and form patterns, with an `unknown` fallback. The first extraction schema includes invoice/PO/receipt identifiers, supplier, invoice and due dates, subtotal, tax, total and currency. Delimited and tabular text is converted into line-item row objects.
+
+The authenticated local engine endpoint `POST /documents/analyze` accepts a previously approved local file path. Files must first be selected through the native Browse picker (or be inside the configured AAOS workspace). The response includes source metadata, type scores, field values with evidence and confidence, tables, line items, structured key/value data, and validation warnings. Nothing is uploaded to a hosted extraction service.
+
+The Workflow Studio node provides a visual review of extracted fields and allows each supported field to be mapped to a named workflow variable. The node output includes:
+- `fields`: per-field value, confidence, evidence and extraction status
+- `structured`: compact field-name/value JSON
+- `tables` and `lineItems`: extracted row data
+- `validation`: warnings and a `reviewRequired` flag
+- `mapped`: user-configured field-to-variable mappings
+
+Extraction is heuristic and evidence-based in this milestone, not a trained document-layout model. Confidence values are extraction heuristics, not calibrated probabilities. Scanned documents depend on the locally installed OCR language data described above. Complex multi-column tables, handwriting, unusual layouts, signatures, legal clause interpretation and semantic form-field understanding are not guaranteed. Always review low-confidence or warning-bearing values before payment, posting, sending, or other consequential actions.
