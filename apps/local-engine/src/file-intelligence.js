@@ -91,6 +91,7 @@ const OCR_RENDER_SCALE = 1.5;
 
 function ocrSettings() {
   const languages = String(process.env.AAOS_OCR_LANGS || 'eng').split('+').map(value => value.trim()).filter(Boolean);
+  if (!languages.length || languages.some(language => !/^[a-zA-Z0-9_]+$/.test(language))) throw new Error('AAOS_OCR_LANGS must contain valid Tesseract language codes such as eng or eng+hin');
   const tessdataDir = path.resolve(process.env.AAOS_TESSDATA_DIR || path.join(os.homedir(), '.aaos', 'tessdata'));
   const compressed = languages.every(language => fs.existsSync(path.join(tessdataDir, language + '.traineddata.gz')));
   const plain = languages.every(language => fs.existsSync(path.join(tessdataDir, language + '.traineddata')));
@@ -103,7 +104,7 @@ async function withOcrWorker(callback) {
   const settings = ocrSettings();
   if (!settings.available) throw new Error(ocrUnavailableMessage(settings));
   const { createWorker } = await import('tesseract.js');
-  const cachePath = path.join(os.homedir(), '.aaos', 'tesseract-cache');
+  const cachePath = path.join(process.env.AAOS_DATA_DIR || path.join(os.homedir(), '.aaos'), 'tesseract-cache');
   fs.mkdirSync(cachePath, { recursive: true });
   const worker = await createWorker(settings.languages.join('+'), 1, {
     langPath: settings.tessdataDir, cachePath,
@@ -228,7 +229,7 @@ export async function readFileIntelligence(filePath, options = {}) {
         else throw error;
       }
     } else {
-      result.metadata = { note: 'OCR is available for PNG, JPEG, BMP, TIFF and WebP when local language data is installed.', ocrAvailable: ocrSettings().available };
+      result.metadata = { note: options.ocr === false ? 'OCR was skipped for this inspection.' : 'OCR is available for PNG, JPEG, BMP, TIFF and WebP when local language data is installed.', ocrAvailable: ocrSettings().available };
     }
   } else if (classification.kind === 'audio' || classification.kind === 'video') {
     result.metadata = { note: 'Media transcription and frame analysis are not enabled in this release.' };
