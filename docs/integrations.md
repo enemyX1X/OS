@@ -131,7 +131,7 @@ The **Document Intelligence** workflow node uses the local file reader and OCR p
 
 The authenticated local engine endpoint `POST /documents/analyze` accepts a previously approved local file path. Files must first be selected through the native Browse picker (or be inside the configured AAOS workspace). The response includes source metadata, type scores, field values with evidence and confidence, tables, line items, structured key/value data, and validation warnings. Nothing is uploaded to a hosted extraction service.
 
-The Workflow Studio node provides a visual review of extracted fields and allows each supported field to be mapped to a named workflow variable. The node output includes:
+The Workflow Studio node provides a visual review of extracted fields and allows each supported field to be mapped to a named workflow variable. If validation flags uncertainty, workflow execution is blocked at this node until a user explicitly checks the human-review approval control in the node. Changing the selected path clears the on-screen analysis; review the newly selected file before approving it. The node output includes:
 - `fields`: per-field value, confidence, evidence and extraction status
 - `structured`: compact field-name/value JSON
 - `tables` and `lineItems`: extracted row data
