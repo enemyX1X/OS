@@ -84,19 +84,77 @@ async function readOfficeXml(filePath, extension) {
   return { text, metadata: { packageEntries: Object.keys(zip.files).length } };
 }
 
-async function readPdf(filePath) {
+const OCR_IMAGE_EXTENSIONS = new Set(['.png','.jpg','.jpeg','.bmp','.tif','.tiff','.webp']);
+const OCR_MAX_PDF_PAGES = 10;
+const OCR_RENDER_SCALE = 1.5;
+
+function ocrSettings() {
+  const languages = String(process.env.AAOS_OCR_LANGS || 'eng').split('+').map(value => value.trim()).filter(Boolean);
+  const tessdataDir = path.resolve(process.env.AAOS_TESSDATA_DIR || path.join(os.homedir(), '.aaos', 'tessdata'));
+  const compressed = languages.every(language => fs.existsSync(path.join(tessdataDir, language + '.traineddata.gz')));
+  const plain = languages.every(language => fs.existsSync(path.join(tessdataDir, language + '.traineddata')));
+  return { languages, tessdataDir, available: compressed || plain, gzip: compressed };
+}
+function ocrUnavailableMessage(settings = ocrSettings()) {
+  return 'Local OCR language data is not installed. Place ' + settings.languages.map(language => language + '.traineddata.gz').join(' and ') + ' in ' + settings.tessdataDir + '. See docs/integrations.md → Local OCR setup. OCR never uploads your file.';
+}
+async function withOcrWorker(callback) {
+  const settings = ocrSettings();
+  if (!settings.available) throw new Error(ocrUnavailableMessage(settings));
+  const { createWorker } = await import('tesseract.js');
+  const worker = await createWorker(settings.languages.join('+'), 1, {
+    langPath: settings.tessdataDir, cachePath: path.join(os.homedir(), '.aaos', 'tesseract-cache'),
+    gzip: settings.gzip, logger: () => {}
+  });
+  try { return await callback(worker); }
+  finally { await worker.terminate(); }
+}
+async function recognizeImage(buffer) {
+  return withOcrWorker(async worker => {
+    const result = await worker.recognize(buffer);
+    return { text: String(result.data.text || '').trim(), confidence: Number(result.data.confidence || 0) };
+  });
+}
+async function renderPdfPage(page) {
+  const { createCanvas } = await import('@napi-rs/canvas');
+  const viewport = page.getViewport({ scale: OCR_RENDER_SCALE });
+  const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+  const context = canvas.getContext('2d');
+  await page.render({ canvasContext: context, viewport }).promise;
+  return canvas.toBuffer('image/png');
+}
+
+async function readPdf(filePath, options = {}) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const data = new Uint8Array(fs.readFileSync(filePath));
   const pdf = await pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false }).promise;
   const pages = [];
+  const ocrPages = [];
+  let ocrNote = '';
   try {
+    const pageLimit = Math.min(pdf.numPages, options.maxOcrPages ?? OCR_MAX_PDF_PAGES);
     for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
       const page = await pdf.getPage(pageNo);
       const content = await page.getTextContent();
-      pages.push(content.items.map(item => item.str || '').join(' ').trim());
+      const extracted = content.items.map(item => item.str || '').join(' ').trim();
+      let pageText = extracted;
+      if (options.ocr !== false && extracted.replace(/\s/g, '').length < 12 && pageNo <= pageLimit) {
+        try {
+          const png = await renderPdfPage(page);
+          const recognized = await recognizeImage(png);
+          if (recognized.text) { pageText = recognized.text; ocrPages.push({ page: pageNo, confidence: recognized.confidence }); }
+        } catch (error) {
+          if (/language data is not installed/i.test(error.message)) { ocrNote = error.message; break; }
+          throw error;
+        }
+      }
+      pages.push(pageText);
     }
   } finally { await pdf.destroy(); }
-  return { text: pages.map((value, i) => 'Page ' + (i + 1) + '\n' + value).join('\n\n'), metadata: { pages: pages.length } };
+  return {
+    text: pages.map((value, i) => 'Page ' + (i + 1) + '\n' + value).join('\n\n'),
+    metadata: { pages: pdf.numPages, ocrPages, ...(ocrNote ? { ocrNote } : {}), ...(pdf.numPages > pageLimit ? { ocrPageLimit: pageLimit } : {}) }
+  };
 }
 
 async function readSpreadsheet(filePath) {
@@ -143,13 +201,23 @@ export async function readFileIntelligence(filePath, options = {}) {
   } else if (OFFICE_EXTENSIONS.has(ext)) {
     result = { ...result, ...(await readOfficeXml(resolved, ext)), capability: 'text-extracted' };
   } else if (ext === '.pdf') {
-    result = { ...result, ...(await readPdf(resolved)), capability: 'text-extracted' };
+    result = { ...result, ...(await readPdf(resolved, options)), capability: 'text-extracted' };
   } else if (SPREADSHEET_EXTENSIONS.has(ext)) {
     result = { ...result, ...(await readSpreadsheet(resolved)), capability: 'table-extracted' };
   } else if (ext === '.zip') {
     result = { ...result, ...(await listZip(resolved)), capability: 'archive-indexed' };
   } else if (classification.kind === 'image') {
-    result.metadata = { note: 'Image content is not OCR-extracted in this release.' };
+    if (options.ocr !== false && OCR_IMAGE_EXTENSIONS.has(ext)) {
+      try {
+        const recognized = await recognizeImage(fs.readFileSync(resolved));
+        result = { ...result, text: recognized.text, preview: recognized.text.split(/\r?\n/).slice(0, 10), capability: 'ocr-extracted', metadata: { ocrConfidence: recognized.confidence, ocrLanguages: ocrSettings().languages } };
+      } catch (error) {
+        if (/language data is not installed/i.test(error.message)) result.metadata = { note: error.message, ocrAvailable: false };
+        else throw error;
+      }
+    } else {
+      result.metadata = { note: 'OCR is available for PNG, JPEG, BMP, TIFF and WebP when local language data is installed.', ocrAvailable: ocrSettings().available };
+    }
   } else if (classification.kind === 'audio' || classification.kind === 'video') {
     result.metadata = { note: 'Media transcription and frame analysis are not enabled in this release.' };
   } else if (classification.kind === 'archive') {
