@@ -89,6 +89,7 @@ export function analyzeDocumentText(text, options = {}) {
   if (fields.contractValue.value) fields.contractValue.numericValue = numeric(fields.contractValue.value);
   const tables = extractTables(source);
   const warnings = [];
+  if (detected.type === 'unknown') warnings.push({ code:'unknown_document_type', field:'documentType', message:'Document type could not be identified confidently; review the document manually' });
   const required = detected.type === 'invoice' ? ['invoiceNumber','supplierName','invoiceDate','totalAmount'] :
     detected.type === 'purchase_order' ? ['purchaseOrderNumber','supplierName'] :
     detected.type === 'receipt' ? ['receiptNumber','totalAmount'] : [];
