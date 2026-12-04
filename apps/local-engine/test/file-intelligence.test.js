@@ -67,6 +67,14 @@ test('indexes ZIP entries without extracting files to disk', async () => {
   assert.match(result.text, /docs\/readme.txt/);
 });
 
+test('identifies raster images and allows metadata-only inspection when OCR is disabled', async () => {
+  const target = fixture('scan.png', Buffer.from('not-decoded-because-ocr-is-disabled'));
+  const result = await readFileIntelligence(target, { ocr: false });
+  assert.equal(result.kind, 'image');
+  assert.equal(result.capability, 'metadata-only');
+  assert.match(result.metadata.note, /OCR is available/);
+});
+
 test('rejects files above the configured processing limit', async () => {
   const target = fixture('large.txt', '1234567890');
   await assert.rejects(() => readFileIntelligence(target, { maxBytes: 4 }), /processing limit/);
