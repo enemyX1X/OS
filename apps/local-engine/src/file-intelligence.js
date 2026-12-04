@@ -173,7 +173,7 @@ async function readPdf(filePath, options = {}) {
 async function readSpreadsheet(filePath) {
   const imported = await import('xlsx');
   const XLSX = imported.default || imported;
-  const workbook = XLSX.readFile(filePath, { cellDates: true });
+  const workbook = XLSX.read(fs.readFileSync(filePath), { type: 'buffer', cellDates: true });
   const sheets = workbook.SheetNames.map(name => {
     const rows = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: '' });
     return { name, rows: rows.slice(0, 100), rowCount: rows.length };
