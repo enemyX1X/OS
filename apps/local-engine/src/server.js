@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { normalizeWorkflow, executeGraph } from './graph.js';
 import { putSecret, getSecret, deleteSecret, listSecrets } from './vault.js';
 import { readFileIntelligence } from './file-intelligence.js';
+import { analyzeDocumentText } from './document-intelligence.js';
 
 const port = Number(process.env.AAOS_PORT || 4317);
 const host = '127.0.0.1';
@@ -156,6 +157,18 @@ const server = http.createServer(async (req, res) => {
 
   if(req.method==='POST'&&url.pathname==='/files/pick'){
     try{const body=await readBody(req);const selected=await nativeFileDialog(body.mode==='save'?'save':'open');if(!selected)return json(res,200,{cancelled:true});const resolved=path.resolve(selected);if(body.mode!=='save'&&!fs.statSync(resolved).isFile())throw new Error('Select a file, not a folder');rememberApprovedFile(resolved);return json(res,200,{cancelled:false,path:resolved,name:path.basename(resolved),extension:path.extname(resolved).toLowerCase(),size:body.mode==='save'?null:fs.statSync(resolved).size});}catch(error){return json(res,400,{error:error.message||'Native file picker failed. On Linux, install zenity.'});}
+  }
+  if(req.method==='POST'&&url.pathname==='/documents/analyze'){
+    try{
+      const body=await readBody(req);
+      const target=path.resolve(String(body.path||''));
+      const workspaceRoot=path.resolve(process.env.AAOS_WORKSPACE||path.join(os.homedir(),'.aaos','workspace'));
+      if(!approvedFiles.has(target)&&!(target===workspaceRoot||target.startsWith(workspaceRoot+path.sep)))throw new Error('Choose this document using Browse before analyzing it');
+      const file=await readFileIntelligence(target,{ocr:body.ocr!==false,maxOcrPages:10});
+      if(!file.text)throw new Error('No document text was extracted. Install the required OCR language model for scanned files, or choose a text-based document.');
+      const analysis=analyzeDocumentText(file.text,{confidenceThreshold:Number(body.confidenceThreshold)||0.8});
+      return json(res,200,{source:{name:file.name,path:file.path,extension:file.extension,kind:file.kind,capability:file.capability,metadata:file.metadata},...analysis});
+    }catch(error){return json(res,400,{error:error.message||'Document analysis failed'});}
   }
   if(req.method==='POST'&&url.pathname==='/files/inspect'){
     try{
