@@ -113,6 +113,9 @@ async function withOcrWorker(callback) {
   finally { await worker.terminate(); }
 }
 async function recognizeImage(buffer) {
+  const { loadImage } = await import('@napi-rs/canvas');
+  const image = await loadImage(buffer);
+  if (image.width * image.height > 40_000_000) throw new Error('Image exceeds the 40-megapixel AAOS OCR safety limit');
   return withOcrWorker(async worker => {
     const result = await worker.recognize(buffer);
     return { text: String(result.data.text || '').trim(), confidence: Number(result.data.confidence || 0) };
@@ -121,6 +124,7 @@ async function recognizeImage(buffer) {
 async function renderPdfPage(page) {
   const { createCanvas } = await import('@napi-rs/canvas');
   const viewport = page.getViewport({ scale: OCR_RENDER_SCALE });
+  if (viewport.width * viewport.height > 25_000_000) throw new Error('PDF page exceeds the 25-megapixel AAOS OCR render limit');
   const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
   const context = canvas.getContext('2d');
   await page.render({ canvasContext: context, viewport }).promise;
@@ -136,22 +140,27 @@ async function readPdf(filePath, options = {}) {
   let ocrNote = '';
   const pageLimit = Math.min(pdf.numPages, options.maxOcrPages ?? OCR_MAX_PDF_PAGES);
   try {
+    const scanned = [];
     for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
       const page = await pdf.getPage(pageNo);
       const content = await page.getTextContent();
       const extracted = content.items.map(item => item.str || '').join(' ').trim();
-      let pageText = extracted;
-      if (options.ocr !== false && extracted.replace(/\s/g, '').length < 12 && pageNo <= pageLimit) {
-        try {
-          const png = await renderPdfPage(page);
-          const recognized = await recognizeImage(png);
-          if (recognized.text) { pageText = recognized.text; ocrPages.push({ page: pageNo, confidence: recognized.confidence }); }
-        } catch (error) {
-          if (/language data is not installed/i.test(error.message)) { ocrNote = error.message; }
-          throw error;
-        }
+      pages.push(extracted);
+      if (options.ocr !== false && extracted.replace(/\s/g, '').length < 12 && pageNo <= pageLimit) scanned.push({ pageNo, page });
+    }
+    if (scanned.length) {
+      const settings = ocrSettings();
+      if (!settings.available) ocrNote = ocrUnavailableMessage(settings);
+      else {
+        await withOcrWorker(async worker => {
+          for (const item of scanned) {
+            const png = await renderPdfPage(item.page);
+            const recognized = await worker.recognize(png);
+            const text = String(recognized.data.text || '').trim();
+            if (text) { pages[item.pageNo - 1] = text; ocrPages.push({ page: item.pageNo, confidence: Number(recognized.data.confidence || 0) }); }
+          }
+        });
       }
-      pages.push(pageText);
     }
   } finally { await pdf.destroy(); }
   return {
@@ -159,7 +168,6 @@ async function readPdf(filePath, options = {}) {
     metadata: { pages: pdf.numPages, ocrPages, ...(ocrNote ? { ocrNote } : {}), ...(pdf.numPages > pageLimit ? { ocrPageLimit: pageLimit } : {}) }
   };
 }
-
 async function readSpreadsheet(filePath) {
   const imported = await import('xlsx');
   const XLSX = imported.default || imported;
