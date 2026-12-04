@@ -49,7 +49,29 @@ Use the channel ID (for example, C...) in Slack nodes. The bot must be a member 
 
 File and Excel nodes offer **Browse local files**, which opens the native file picker on the computer running the local engine. The picker accepts any file extension; the chosen absolute path is approved locally and stored in the AAOS data directory. Workflows can then read that explicitly selected file or write to a destination explicitly selected with the save dialog. Files are not uploaded to Vercel or copied into the application installation folder. The local engine requires a paired browser session and an approved web origin.
 
-The generic **File Read** node now uses a shared File Intelligence service rather than assuming every selected file is UTF-8 text. Supported extraction in this release: common text/code/config formats (TXT, Markdown, CSV/TSV, JSON/JSONL, XML, YAML, HTML, SQL, source code and logs); PDF text; DOCX paragraph text; PPTX slide text; XLSX/XLS/XLSM/XLSB/ODS worksheet values; and ZIP entry indexing without extracting files to disk. Spreadsheet output is represented as tab-separated text for generic downstream nodes, while Excel Read remains the dedicated two-dimensional table node. The inspector shows format, size, supported capability and a short preview. File processing is capped at 25 MB per file, extracted text at 2 million characters, and ZIP inspection at 5,000 entries / 100 MB expanded size.\n\nImage files currently receive metadata-only inspection (OCR is not yet enabled). Audio/video files are identified but not transcribed or frame-analyzed. 7Z, RAR, TAR and GZ archives are identified but not unpacked; legacy DOC/PPT formats and other unknown binary formats are not parsed. The picker remains format-agnostic, but File Read fails clearly when no safe reader exists. No selected file is uploaded to Vercel.
+The generic **File Read** node uses a shared File Intelligence service. Supported extraction includes common text/code/config formats (TXT, Markdown, CSV/TSV, JSON/JSONL, XML, YAML, HTML, SQL, source code and logs); PDF text; DOCX paragraph text; PPTX slide text; XLSX/XLS/XLSM/XLSB/ODS worksheet values; and ZIP entry indexing without extracting files to disk. Spreadsheet output is represented as tab-separated text for generic downstream nodes, while Excel Read remains the dedicated two-dimensional table node. File processing is capped at 25 MB per file, extracted text at 2 million characters, and ZIP inspection at 5,000 entries / 100 MB expanded size.
+
+### Local OCR setup (images and scanned PDFs)
+
+AAOS uses Tesseract.js and a local OCR worker. OCR runs on the computer hosting the local engine; selected image/PDF bytes are not sent to a cloud OCR provider. Supported raster image inputs are PNG, JPEG, BMP, TIFF and WebP. SVG and HEIC are identified as images but are not OCR inputs in this release. Scanned PDF pages are rendered locally and OCR is attempted on up to 10 pages per PDF; pages that already contain selectable text use the PDF text extractor. PDF render dimensions and image dimensions have safety limits.
+
+OCR language data is not bundled in the repository. Install the English language pack once in Windows PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.aaos\tessdata"
+Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata.gz" -OutFile "$env:USERPROFILE\.aaos\tessdata\eng.traineddata.gz"
+```
+
+Restart the AAOS local engine after installing the language data. The default language is English (`eng`). To use multiple languages, download each corresponding `*.traineddata.gz` file into the same folder and set the environment variable before starting the engine, for example:
+
+```cmd
+set "AAOS_OCR_LANGS=eng+hin"
+npm start
+```
+
+The local engine reads language data from `%USERPROFILE%\\.aaos\\tessdata` by default. Advanced users can override this with `AAOS_TESSDATA_DIR`. OCR results include confidence metadata; OCR is not guaranteed to be perfect, especially for handwriting, low-resolution scans or complex page layouts. Review extracted text before using it for business decisions. If language data is absent, AAOS explains how to install it and continues to preserve any selectable PDF text. Image OCR is not performed until local language data is installed.
+
+Audio/video files are identified but not transcribed or frame-analyzed. 7Z, RAR, TAR and GZ archives are identified but not unpacked; legacy DOC/PPT formats and unknown binary formats are not parsed. The picker remains format-agnostic, but File Read fails clearly when no safe reader exists. No selected file is uploaded to Vercel.
 
 ## Databases
 
