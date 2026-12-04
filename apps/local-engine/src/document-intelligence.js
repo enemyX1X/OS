@@ -1,14 +1,14 @@
 const FIELD_PATTERNS = {
-  invoiceNumber: [/\\b(?:invoice|tax invoice|bill)\\s*(?:no\\.?|number|#|:)\\s*([A-Z0-9][A-Z0-9\\/-]{2,})/i, /\\bINV[-/ ]?\\d{3,}\\b/i],
-  purchaseOrderNumber: [/\\b(?:purchase order|P\\.?O\\.?|PO)\\s*(?:no\\.?|number|#|:)\\s*([A-Z0-9][A-Z0-9\\/-]{2,})/i],
-  receiptNumber: [/\\b(?:receipt|transaction)\\s*(?:no\\.?|number|#|:)\\s*([A-Z0-9][A-Z0-9\\/-]{2,})/i],
-  supplierName: [/\\b(?:supplier|vendor|sold by|issued by|from)\\s*:?\\s*([^\\n]{2,100})/i],
-  invoiceDate: [/\\b(?:invoice date|bill date|date)\\s*:?\\s*(\\d{1,4}[./-]\\d{1,2}[./-]\\d{1,4}|\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{2,4})/i],
-  dueDate: [/\\b(?:due date|payment due)\\s*:?\\s*(\\d{1,4}[./-]\\d{1,2}[./-]\\d{1,4}|\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{2,4})/i],
-  subtotal: [/\\b(?:sub ?total|taxable value)\\s*[: ]\\s*(?:INR|USD|EUR|₹|\\$)?\\s*([\\d,]+(?:\\.\\d{1,2})?)/i],
-  taxAmount: [/\\b(?:total tax|tax amount|GST|IGST|CGST|SGST|VAT)\\s*(?:\\([^)]*\\))?\\s*[: ]\\s*(?:INR|USD|EUR|₹|\\$)?\\s*([\\d,]+(?:\\.\\d{1,2})?)/i],
-  totalAmount: [/\\b(?:grand total|amount due|invoice total|total payable|total)\\s*[: ]\\s*(?:INR|USD|EUR|₹|\\$)?\\s*([\\d,]+(?:\\.\\d{1,2})?)/i],
-  currency: [/\\b(INR|USD|EUR|GBP|AUD|CAD)\\b/i, /(₹|\\$|€|£)/]
+  invoiceNumber: [/\b(?:invoice|tax invoice|bill)\s*(?:no\.?|number|#|:)\s*([A-Z0-9][A-Z0-9\/-]{2,})/i, /\bINV[-/ ]?\d{3,}\b/i],
+  purchaseOrderNumber: [/\b(?:purchase order|P\.?O\.?|PO)\s*(?:no\.?|number|#|:)\s*([A-Z0-9][A-Z0-9\/-]{2,})/i],
+  receiptNumber: [/\b(?:receipt|transaction)\s*(?:no\.?|number|#|:)\s*([A-Z0-9][A-Z0-9\/-]{2,})/i],
+  supplierName: [/\b(?:supplier|vendor|sold by|issued by|from)\s*:?\s*([^\n]{2,100})/i],
+  invoiceDate: [/\b(?:invoice date|bill date|date)\s*:?\s*(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})/i],
+  dueDate: [/\b(?:due date|payment due)\s*:?\s*(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})/i],
+  subtotal: [/\b(?:sub ?total|taxable value)\s*[: ]\s*(?:INR|USD|EUR|₹|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i],
+  taxAmount: [/\b(?:total tax|tax amount|GST|IGST|CGST|SGST|VAT)\s*(?:\([^)]*\))?\s*[: ]\s*(?:INR|USD|EUR|₹|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i],
+  totalAmount: [/\b(?:grand total|amount due|invoice total|total payable|total)\s*[: ]\s*(?:INR|USD|EUR|₹|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i],
+  currency: [/\b(INR|USD|EUR|GBP|AUD|CAD)\b/i, /(₹|\$|€|£)/]
 };
 const LABELS = {
   invoice: ['invoice','tax invoice','bill to','invoice number'],
@@ -39,16 +39,16 @@ function findField(text, patterns) {
   return { value: null, confidence: 0, evidence: null, status: 'missing' };
 }
 function extractTables(text) {
-  const rows = text.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+  const rows = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const tables = [];
   for (let i=0;i<rows.length;i++) {
     const line = rows[i];
-    const split = line.includes('|') ? line.split('|').map(x=>x.trim()).filter(Boolean) : line.includes('\\t') ? line.split('\\t').map(x=>x.trim()) : null;
+    const split = line.includes('|') ? line.split('|').map(x=>x.trim()).filter(Boolean) : line.includes('\t') ? line.split('\t').map(x=>x.trim()) : null;
     if (split && split.length >= 2) {
       const block = [split];
       let j=i+1;
       while(j<rows.length) {
-        const next = rows[j].includes('|') ? rows[j].split('|').map(x=>x.trim()).filter(Boolean) : rows[j].includes('\\t') ? rows[j].split('\\t').map(x=>x.trim()) : null;
+        const next = rows[j].includes('|') ? rows[j].split('|').map(x=>x.trim()).filter(Boolean) : rows[j].includes('\t') ? rows[j].split('\t').map(x=>x.trim()) : null;
         if (!next || next.length < 2) break;
         block.push(next); j++;
       }
@@ -62,10 +62,10 @@ function extractTables(text) {
   if (!tables.length) {
     const headerIndex = rows.findIndex(line => /description|item|particulars/i.test(line) && /qty|quantity/i.test(line) && /amount|rate|price/i.test(line));
     if (headerIndex >= 0) {
-      const headers = rows[headerIndex].split(/\\s{2,}/).filter(Boolean);
+      const headers = rows[headerIndex].split(/\s{2,}/).filter(Boolean);
       const data = [];
       for (const line of rows.slice(headerIndex+1)) {
-        const cells = line.split(/\\s{2,}/).filter(Boolean);
+        const cells = line.split(/\s{2,}/).filter(Boolean);
         if (cells.length >= 2) data.push(Object.fromEntries(headers.map((h,k)=>[h,cells[k] ?? ''])));
         if (data.length >= 100) break;
       }
