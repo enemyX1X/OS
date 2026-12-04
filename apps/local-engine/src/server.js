@@ -161,7 +161,7 @@ const server = http.createServer(async (req, res) => {
     try{
       const body=await readBody(req);
       const target=path.resolve(String(body.path||''));
-      const workspaceRoot=path.join(dataDir,'workspace');
+      const workspaceRoot=path.resolve(process.env.AAOS_WORKSPACE||path.join(os.homedir(),'.aaos','workspace'));
       if(!approvedFiles.has(target)&&!(target===workspaceRoot||target.startsWith(workspaceRoot+path.sep)))throw new Error('Choose this file using Browse before inspecting it');
       const info=await readFileIntelligence(target);
       const preview=info.preview || (info.text ? info.text.split(/\\r?\\n/).slice(0,10) : null);
