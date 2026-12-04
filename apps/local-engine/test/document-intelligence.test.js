@@ -14,6 +14,7 @@ Grand Total: INR 10,900.00`);
   assert.equal(result.fields.invoiceNumber.value, 'INV-2026-1042');
   assert.equal(result.fields.supplierName.value, 'Acme Industrial Supplies Ltd');
   assert.equal(result.fields.totalAmount.numericValue, 10900);
+  assert.equal(result.structured.invoiceNumber, 'INV-2026-1042');
   assert.equal(result.validation.valid, true);
 });
 
