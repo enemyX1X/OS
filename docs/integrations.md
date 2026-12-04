@@ -69,7 +69,7 @@ set "AAOS_OCR_LANGS=eng+hin"
 npm start
 ```
 
-The local engine reads language data from `%USERPROFILE%\\.aaos\\tessdata` by default. Advanced users can override this with `AAOS_TESSDATA_DIR`. OCR results include confidence metadata; OCR is not guaranteed to be perfect, especially for handwriting, low-resolution scans or complex page layouts. Review extracted text before using it for business decisions. If language data is absent, AAOS explains how to install it and continues to preserve any selectable PDF text. Image OCR is not performed until local language data is installed.
+The local engine reads language data from `%USERPROFILE%\.aaos\tessdata` by default. Advanced users can override this with `AAOS_TESSDATA_DIR`. OCR results include confidence metadata; OCR is not guaranteed to be perfect, especially for handwriting, low-resolution scans or complex page layouts. Review extracted text before using it for business decisions. If language data is absent, AAOS explains how to install it and continues to preserve any selectable PDF text. Image OCR is not performed until local language data is installed.
 
 Audio/video files are identified but not transcribed or frame-analyzed. 7Z, RAR, TAR and GZ archives are identified but not unpacked; legacy DOC/PPT formats and unknown binary formats are not parsed. The picker remains format-agnostic, but File Read fails clearly when no safe reader exists. No selected file is uploaded to Vercel.
 
