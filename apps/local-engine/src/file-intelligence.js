@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 
 const TEXT_EXTENSIONS = new Set([
   '.txt','.md','.markdown','.csv','.tsv','.json','.jsonl','.ndjson','.xml','.yaml','.yml',
@@ -102,8 +103,10 @@ async function withOcrWorker(callback) {
   const settings = ocrSettings();
   if (!settings.available) throw new Error(ocrUnavailableMessage(settings));
   const { createWorker } = await import('tesseract.js');
+  const cachePath = path.join(os.homedir(), '.aaos', 'tesseract-cache');
+  fs.mkdirSync(cachePath, { recursive: true });
   const worker = await createWorker(settings.languages.join('+'), 1, {
-    langPath: settings.tessdataDir, cachePath: path.join(os.homedir(), '.aaos', 'tesseract-cache'),
+    langPath: settings.tessdataDir, cachePath,
     gzip: settings.gzip, logger: () => {}
   });
   try { return await callback(worker); }
@@ -131,8 +134,8 @@ async function readPdf(filePath, options = {}) {
   const pages = [];
   const ocrPages = [];
   let ocrNote = '';
+  const pageLimit = Math.min(pdf.numPages, options.maxOcrPages ?? OCR_MAX_PDF_PAGES);
   try {
-    const pageLimit = Math.min(pdf.numPages, options.maxOcrPages ?? OCR_MAX_PDF_PAGES);
     for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
       const page = await pdf.getPage(pageNo);
       const content = await page.getTextContent();
@@ -144,7 +147,7 @@ async function readPdf(filePath, options = {}) {
           const recognized = await recognizeImage(png);
           if (recognized.text) { pageText = recognized.text; ocrPages.push({ page: pageNo, confidence: recognized.confidence }); }
         } catch (error) {
-          if (/language data is not installed/i.test(error.message)) { ocrNote = error.message; break; }
+          if (/language data is not installed/i.test(error.message)) { ocrNote = error.message; }
           throw error;
         }
       }
