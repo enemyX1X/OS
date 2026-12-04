@@ -86,6 +86,7 @@ export function analyzeDocumentText(text, options = {}) {
   if (fields.totalAmount.value) fields.totalAmount.numericValue = numeric(fields.totalAmount.value);
   if (fields.taxAmount.value) fields.taxAmount.numericValue = numeric(fields.taxAmount.value);
   if (fields.subtotal.value) fields.subtotal.numericValue = numeric(fields.subtotal.value);
+  if (fields.contractValue.value) fields.contractValue.numericValue = numeric(fields.contractValue.value);
   const tables = extractTables(source);
   const warnings = [];
   const required = detected.type === 'invoice' ? ['invoiceNumber','supplierName','invoiceDate','totalAmount'] :
