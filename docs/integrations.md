@@ -45,9 +45,11 @@ Google Sheets nodes take a spreadsheet ID and A1 range. Append/update nodes cons
 
 Use the channel ID (for example, C...) in Slack nodes. The bot must be a member of private channels it reads or posts to.
 
-## Excel
+## Local files and Excel
 
-Place workbooks in the local AAOS workspace folder, then use a relative path such as `reports/stock.xlsx`. The engine does not accept arbitrary paths outside that workspace. Excel read returns a two-dimensional array; Excel write converts incoming rows into a workbook.
+File and Excel nodes offer **Browse local files**, which opens the native file picker on the computer running the local engine. The picker accepts any file extension; the chosen absolute path is approved locally and stored in the AAOS data directory. Workflows can then read that explicitly selected file or write to a destination explicitly selected with the save dialog. Files are not uploaded to Vercel or copied into the application installation folder. The local engine requires a paired browser session and an approved web origin.
+
+Excel read/write currently uses the `xlsx` package for spreadsheet formats it supports, including XLSX, XLS, XLSM, XLSB and ODS. Excel read returns a two-dimensional array. CSV/TSV can be previewed by the file inspector and parsed with the CSV nodes. The generic picker does not mean every format has a parser: PDF, images, audio, video, archives, office documents and other binary formats need format-specific nodes or libraries before AAOS can interpret their contents. The file picker is intentionally format-agnostic; each node validates the format it can process. The first 10 rows of supported spreadsheet/CSV files can be previewed in the editor.
 
 ## Databases
 
