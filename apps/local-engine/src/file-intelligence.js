@@ -1,0 +1,158 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const TEXT_EXTENSIONS = new Set([
+  '.txt','.md','.markdown','.csv','.tsv','.json','.jsonl','.ndjson','.xml','.yaml','.yml',
+  '.html','.htm','.css','.js','.jsx','.ts','.tsx','.mjs','.cjs','.py','.java','.c','.h',
+  '.cpp','.hpp','.cs','.go','.rs','.php','.rb','.sh','.bat','.cmd','.ps1','.sql','.log',
+  '.ini','.cfg','.conf','.toml','.env','.properties','.graphql','.gql','.proto'
+]);
+const OFFICE_EXTENSIONS = new Set(['.docx','.pptx']);
+const SPREADSHEET_EXTENSIONS = new Set(['.xlsx','.xls','.xlsm','.xlsb','.ods']);
+const IMAGE_EXTENSIONS = new Set(['.png','.jpg','.jpeg','.gif','.webp','.bmp','.tif','.tiff','.svg','.heic']);
+const AUDIO_EXTENSIONS = new Set(['.mp3','.wav','.m4a','.aac','.flac','.ogg','.opus']);
+const VIDEO_EXTENSIONS = new Set(['.mp4','.mov','.mkv','.avi','.webm','.m4v']);
+const ARCHIVE_EXTENSIONS = new Set(['.zip','.7z','.rar','.tar','.gz','.tgz']);
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_TEXT_CHARS = 2_000_000;
+
+export function classifyFile(filePath) {
+  const extension = path.extname(filePath).toLowerCase();
+  let kind = 'unsupported';
+  if (TEXT_EXTENSIONS.has(extension)) kind = 'text';
+  else if (OFFICE_EXTENSIONS.has(extension) || extension === '.pdf' || extension === '.rtf') kind = 'document';
+  else if (SPREADSHEET_EXTENSIONS.has(extension)) kind = 'spreadsheet';
+  else if (IMAGE_EXTENSIONS.has(extension)) kind = 'image';
+  else if (AUDIO_EXTENSIONS.has(extension)) kind = 'audio';
+  else if (VIDEO_EXTENSIONS.has(extension)) kind = 'video';
+  else if (ARCHIVE_EXTENSIONS.has(extension)) kind = 'archive';
+  return { extension, kind, supported: kind !== 'unsupported' };
+}
+
+function decodeXml(value) {
+  return value.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+}
+function xmlText(xml) {
+  return decodeXml(xml.replace(/<w:tab\b[^>]*\/>/g, '\t').replace(/<a:br\b[^>]*\/>/g, '\n')
+    .replace(/<\/w:p>/g, '\n').replace(/<\/a:p>/g, '\n').replace(/<[^>]+>/g, ''))
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+function htmlText(html) {
+  return decodeXml(html.replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?\s*>|<\/(p|div|li|h[1-6]|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&#39;/g, "'"))
+    .replace(/[ \t]+/g, ' ').replace(/\n\s+/g, '\n').trim();
+}
+function rtfText(rtf) {
+  return rtf.replace(/\\'[\da-f]{2}/gi, '').replace(/\\u(-?\d+)\??/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/\\(par|line)\b ?/g, '\n').replace(/\\'[\da-f]{2}/gi, '')
+    .replace(/\\[a-z]+-?\d* ?/gi, '').replace(/[{}]/g, '').trim();
+}
+
+async function readOfficeXml(filePath, extension) {
+  const imported = await import('jszip');
+  const JSZip = imported.default || imported;
+  const zip = await JSZip.loadAsync(fs.readFileSync(filePath), { checkCRC32: false });
+  let text = '';
+  if (extension === '.docx') {
+    const doc = zip.file('word/document.xml');
+    if (!doc) throw new Error('DOCX package is missing word/document.xml');
+    text = xmlText(await doc.async('string'));
+    const headers = Object.keys(zip.files).filter(n => /^word\/header\d+\.xml$/.test(n)).sort();
+    const footers = Object.keys(zip.files).filter(n => /^word\/footer\d+\.xml$/.test(n)).sort();
+    for (const name of [...headers, ...footers]) text += '\n' + xmlText(await zip.file(name).async('string'));
+  } else {
+    const slides = Object.keys(zip.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+      .sort((a,b) => Number(a.match(/slide(\d+)/)[1]) - Number(b.match(/slide(\d+)/)[1]));
+    if (!slides.length) throw new Error('PPTX package contains no readable slides');
+    const parts = [];
+    for (const name of slides) parts.push(xmlText(await zip.file(name).async('string')));
+    text = parts.map((part, i) => 'Slide ' + (i + 1) + '\n' + part).join('\n\n');
+  }
+  return { text, metadata: { packageEntries: Object.keys(zip.files).length } };
+}
+
+async function readPdf(filePath) {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const data = new Uint8Array(fs.readFileSync(filePath));
+  const pdf = await pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false }).promise;
+  const pages = [];
+  try {
+    for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
+      const page = await pdf.getPage(pageNo);
+      const content = await page.getTextContent();
+      pages.push(content.items.map(item => item.str || '').join(' ').trim());
+    }
+  } finally { await pdf.destroy(); }
+  return { text: pages.map((value, i) => 'Page ' + (i + 1) + '\n' + value).join('\n\n'), metadata: { pages: pages.length } };
+}
+
+async function readSpreadsheet(filePath) {
+  const imported = await import('xlsx');
+  const XLSX = imported.default || imported;
+  const workbook = XLSX.readFile(filePath, { cellDates: true });
+  const sheets = workbook.SheetNames.map(name => {
+    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: '' });
+    return { name, rows: rows.slice(0, 100), rowCount: rows.length };
+  });
+  const text = sheets.map(sheet => 'Sheet: ' + sheet.name + '\n' + sheet.rows.map(row => row.join('\t')).join('\n')).join('\n\n');
+  return { text, metadata: { sheets: sheets.map(({ name, rowCount }) => ({ name, rowCount })) }, preview: sheets[0]?.rows.slice(0, 10) || [], sheets: sheets.map(s => s.name) };
+}
+
+async function listZip(filePath) {
+  const imported = await import('jszip');
+  const JSZip = imported.default || imported;
+  const zip = await JSZip.loadAsync(fs.readFileSync(filePath), { checkCRC32: false });
+  const entries = Object.values(zip.files).slice(0, 500).map(entry => ({
+    name: entry.name, directory: entry.dir, size: entry._data?.uncompressedSize ?? null
+  }));
+  return { text: entries.filter(e => !e.directory).map(e => e.name).join('\n'), metadata: { entries: Object.keys(zip.files).length }, entries };
+}
+
+export async function readFileIntelligence(filePath, options = {}) {
+  const resolved = path.resolve(filePath);
+  const stat = fs.statSync(resolved);
+  if (!stat.isFile()) throw new Error('Selected path is not a file');
+  const maxBytes = options.maxBytes ?? MAX_FILE_BYTES;
+  if (stat.size > maxBytes) throw new Error('File exceeds the AAOS processing limit of ' + Math.round(maxBytes / 1024 / 1024) + ' MB');
+  const classification = classifyFile(resolved);
+  const ext = classification.extension;
+  let result = { text: '', metadata: {}, preview: null, sheets: [], entries: null, capability: 'metadata-only' };
+  if (TEXT_EXTENSIONS.has(ext)) {
+    let text = fs.readFileSync(resolved, 'utf8');
+    if (ext === '.html' || ext === '.htm') text = htmlText(text);
+    else if (ext === '.rtf') text = rtfText(text);
+    else if (ext === '.json') { const parsed = JSON.parse(text); text = JSON.stringify(parsed, null, 2); }
+    else if (ext === '.jsonl' || ext === '.ndjson') text = text.split(/\r?\n/).filter(Boolean).map(line => JSON.stringify(JSON.parse(line))).join('\n');
+    result = { ...result, text, preview: text.split(/\r?\n/).slice(0, 10), capability: 'text-extracted' };
+  } else if (ext === '.rtf') {
+    result = { ...result, text: rtfText(fs.readFileSync(resolved, 'utf8')), capability: 'text-extracted' };
+  } else if (OFFICE_EXTENSIONS.has(ext)) {
+    result = { ...result, ...(await readOfficeXml(resolved, ext)), capability: 'text-extracted' };
+  } else if (ext === '.pdf') {
+    result = { ...result, ...(await readPdf(resolved)), capability: 'text-extracted' };
+  } else if (SPREADSHEET_EXTENSIONS.has(ext)) {
+    result = { ...result, ...(await readSpreadsheet(resolved)), capability: 'table-extracted' };
+  } else if (ext === '.zip') {
+    result = { ...result, ...(await listZip(resolved)), capability: 'archive-indexed' };
+  } else if (classification.kind === 'image') {
+    result.metadata = { note: 'Image content is not OCR-extracted in this release.' };
+  } else if (classification.kind === 'audio' || classification.kind === 'video') {
+    result.metadata = { note: 'Media transcription and frame analysis are not enabled in this release.' };
+  } else if (classification.kind === 'archive') {
+    result.metadata = { note: 'Only ZIP archive indexing is enabled; 7Z, RAR, TAR and GZ extraction are not enabled.' };
+  } else {
+    throw new Error('No safe reader is installed for ' + (ext || 'this file type'));
+  }
+  if (result.text.length > MAX_TEXT_CHARS) result.text = result.text.slice(0, MAX_TEXT_CHARS) + '\n[Content truncated by AAOS safety limit]';
+  return {
+    name: path.basename(resolved), path: resolved, extension: ext, kind: classification.kind,
+    size: stat.size, modifiedAt: stat.mtime.toISOString(), capability: result.capability,
+    text: result.text, preview: result.preview, sheets: result.sheets, entries: result.entries,
+    metadata: result.metadata
+  };
+}
+
+export const FILE_INTELLIGENCE_LIMITS = Object.freeze({ maxFileBytes: MAX_FILE_BYTES, maxTextChars: MAX_TEXT_CHARS });
