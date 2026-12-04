@@ -165,6 +165,7 @@ async function readPdf(filePath, options = {}) {
   } finally { await pdf.destroy(); }
   return {
     text: pages.map((value, i) => 'Page ' + (i + 1) + '\n' + value).join('\n\n'),
+    capability: ocrPages.length ? 'ocr-extracted' : 'text-extracted',
     metadata: { pages: pdf.numPages, ocrPages, ...(ocrNote ? { ocrNote } : {}), ...(pdf.numPages > pageLimit ? { ocrPageLimit: pageLimit } : {}) }
   };
 }
@@ -212,7 +213,7 @@ export async function readFileIntelligence(filePath, options = {}) {
   } else if (OFFICE_EXTENSIONS.has(ext)) {
     result = { ...result, ...(await readOfficeXml(resolved, ext)), capability: 'text-extracted' };
   } else if (ext === '.pdf') {
-    result = { ...result, ...(await readPdf(resolved, options)), capability: 'text-extracted' };
+    result = { ...result, ...(await readPdf(resolved, options)) };
   } else if (SPREADSHEET_EXTENSIONS.has(ext)) {
     result = { ...result, ...(await readSpreadsheet(resolved)), capability: 'table-extracted' };
   } else if (ext === '.zip') {
