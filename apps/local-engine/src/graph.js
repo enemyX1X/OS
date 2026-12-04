@@ -135,7 +135,7 @@ function workspacePath(name) {
   if (target !== workspace && !target.startsWith(workspace + path.sep)) {
     const approvalFile=path.join(process.env.AAOS_DATA_DIR||path.join(os.homedir(),'.aaos'),'approved-files.json');
     let approved=[];try{approved=JSON.parse(fs.readFileSync(approvalFile,'utf8'));}catch{}
-    if(!approved.includes(target))throw new Error('This location has not been approved. Use Browse to select the file or destination.');
+    if(!approved.includes(target))throw new Error('File access must stay inside the AAOS workspace unless the location has been approved using Browse.');
   }
   return target;
 }
