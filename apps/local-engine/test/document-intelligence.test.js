@@ -50,7 +50,8 @@ test('detects receipts, contracts and forms', () => {
 test('returns a safe unknown classification for unrecognized text', () => {
   const result = analyzeDocumentText('A plain note with no commercial document markers');
   assert.equal(result.documentType, 'unknown');
-  assert.equal(result.validation.valid, true);
+  assert.equal(result.validation.valid, false);
+  assert.equal(result.validation.reviewRequired, true);
 });
 
 test('extracts comma-delimited CSV tables and contract dates', () => {
