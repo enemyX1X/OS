@@ -130,9 +130,13 @@ export function normalizeWorkflow(workflow) {
 
 const workspace = path.resolve(process.env.AAOS_WORKSPACE || path.join(os.homedir(), '.aaos', 'workspace'));
 function workspacePath(name) {
-  if (typeof name !== 'string' || !name.trim()) throw new Error('Choose a workspace file path');
-  const target = path.resolve(workspace, name);
-  if (target !== workspace && !target.startsWith(workspace + path.sep)) throw new Error('File paths must stay inside the AAOS workspace');
+  if (typeof name !== 'string' || !name.trim()) throw new Error('Choose a file using Browse');
+  const target = path.resolve(path.isAbsolute(name) ? name : path.join(workspace,name));
+  if (target !== workspace && !target.startsWith(workspace + path.sep)) {
+    const approvalFile=path.join(process.env.AAOS_DATA_DIR||path.join(os.homedir(),'.aaos'),'approved-files.json');
+    let approved=[];try{approved=JSON.parse(fs.readFileSync(approvalFile,'utf8'));}catch{}
+    if(!approved.includes(target))throw new Error('This location has not been approved. Use Browse to select the file or destination.');
+  }
   return target;
 }
 function parseCsv(input) {
