@@ -72,7 +72,7 @@ test('identifies raster images and allows metadata-only inspection when OCR is d
   const result = await readFileIntelligence(target, { ocr: false });
   assert.equal(result.kind, 'image');
   assert.equal(result.capability, 'metadata-only');
-  assert.match(result.metadata.note, /OCR is available/);
+  assert.match(result.metadata.note, /OCR was skipped/);
 });
 
 test('rejects files above the configured processing limit', async () => {
