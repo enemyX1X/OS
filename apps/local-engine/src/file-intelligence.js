@@ -15,6 +15,15 @@ const VIDEO_EXTENSIONS = new Set(['.mp4','.mov','.mkv','.avi','.webm','.m4v']);
 const ARCHIVE_EXTENSIONS = new Set(['.zip','.7z','.rar','.tar','.gz','.tgz']);
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_TEXT_CHARS = 2_000_000;
+const MAX_ARCHIVE_ENTRIES = 5_000;
+const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
+function validateZipContents(zip) {
+  const entries = Object.values(zip.files);
+  if (entries.length > MAX_ARCHIVE_ENTRIES) throw new Error('Archive contains too many entries for safe inspection');
+  const total = entries.reduce((sum, entry) => sum + (entry._data?.uncompressedSize || 0), 0);
+  if (total > MAX_ARCHIVE_UNCOMPRESSED_BYTES) throw new Error('Archive expands beyond the 100 MB AAOS inspection limit');
+  return entries;
+}
 
 export function classifyFile(filePath) {
   const extension = path.extname(filePath).toLowerCase();
@@ -55,6 +64,7 @@ async function readOfficeXml(filePath, extension) {
   const imported = await import('jszip');
   const JSZip = imported.default || imported;
   const zip = await JSZip.loadAsync(fs.readFileSync(filePath), { checkCRC32: false });
+  validateZipContents(zip);
   let text = '';
   if (extension === '.docx') {
     const doc = zip.file('word/document.xml');
@@ -105,7 +115,8 @@ async function listZip(filePath) {
   const imported = await import('jszip');
   const JSZip = imported.default || imported;
   const zip = await JSZip.loadAsync(fs.readFileSync(filePath), { checkCRC32: false });
-  const entries = Object.values(zip.files).slice(0, 500).map(entry => ({
+  const allEntries = validateZipContents(zip);
+  const entries = allEntries.slice(0, 500).map(entry => ({
     name: entry.name, directory: entry.dir, size: entry._data?.uncompressedSize ?? null
   }));
   return { text: entries.filter(e => !e.directory).map(e => e.name).join('\n'), metadata: { entries: Object.keys(zip.files).length }, entries };
