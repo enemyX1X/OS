@@ -1,7 +1,7 @@
 const FIELD_PATTERNS = {
-  invoiceNumber: [/\b(?:invoice|tax invoice|bill)\s*(?:no\.?|number|#)?\s*:?\s*([A-Z0-9][A-Z0-9\/-]{2,})/i, /\bINV[-/ ]?\d{3,}(?:[-/]\d+)*\b/i],
-  purchaseOrderNumber: [/\b(?:purchase order|P\.?O\.?|PO)\s*(?:no\.?|number|#)?\s*:?\s*([A-Z0-9][A-Z0-9\/-]{2,})/i],
-  receiptNumber: [/\b(?:receipt|transaction)\s*(?:no\.?|number|#)?\s*:?\s*([A-Z0-9][A-Z0-9\/-]{2,})/i],
+  invoiceNumber: [/\b(?:invoice|tax invoice|bill)[ \t]*(?:no\.?|number|#)?[ \t]*:?[ \t]*([A-Z0-9][A-Z0-9\/-]{2,})/i, /\bINV[-/ ]?\d{3,}(?:[-/]\d+)*\b/i],
+  purchaseOrderNumber: [/\b(?:purchase order|P\.?O\.?|PO)[ \t]*(?:no\.?|number|#)?[ \t]*:?[ \t]*([A-Z0-9][A-Z0-9\/-]{2,})/i],
+  receiptNumber: [/\b(?:receipt|transaction)[ \t]*(?:no\.?|number|#)?[ \t]*:?[ \t]*([A-Z0-9][A-Z0-9\/-]{2,})/i],
   supplierName: [/\b(?:supplier|vendor|sold by|issued by|from)\s*:?\s*([^\n]{2,100})/i],
   invoiceDate: [/\b(?:invoice date|bill date|date)\s*:?\s*(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})/i],
   documentDate: [/\b(?:document date|order date|receipt date|date issued)\s*:?\s*(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})/i],
