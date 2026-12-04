@@ -59,10 +59,10 @@ OCR language data is not bundled in the repository. Install the English language
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.aaos\tessdata"
-Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata.gz" -OutFile "$env:USERPROFILE\.aaos\tessdata\eng.traineddata.gz"
+Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata" -OutFile "$env:USERPROFILE\.aaos\tessdata\eng.traineddata.gz"
 ```
 
-Restart the AAOS local engine after installing the language data. The default language is English (`eng`). To use multiple languages, download each corresponding `*.traineddata.gz` file into the same folder and set the environment variable before starting the engine, for example:
+Restart the AAOS local engine after installing the language data. The default language is English (`eng`). To use multiple languages, download each corresponding `*.traineddata` file into the same folder and set the environment variable before starting the engine, for example:
 
 ```cmd
 set "AAOS_OCR_LANGS=eng+hin"
