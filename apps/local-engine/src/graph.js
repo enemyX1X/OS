@@ -2,6 +2,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSecret, putSecret } from './vault.js';
+import { readFileIntelligence } from './file-intelligence.js';
 
 export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'switch', 'for_each', 'loop', 'loop_next', 'loop_exit', 'wait', 'filter_rows', 'variable_set', 'variable_increase', 'variable_decrease', 'data_table_create', 'data_table_filter', 'data_table_sort', 'data_table_to_json', 'json_to_data_table', 'list_create', 'list_add', 'list_remove', 'list_sort', 'list_merge', 'list_reverse', 'list_unique', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text', 'file_read', 'file_write', 'file_list', 'csv_parse', 'csv_stringify', 'http_request', 'webhook_send', 'ai_agent', 'gsheets_read', 'gsheets_append', 'gsheets_update', 'excel_read', 'excel_write', 'gmail_search', 'gmail_read', 'gmail_draft', 'gmail_send', 'slack_read', 'slack_send', 'database_query']);
 
@@ -441,7 +442,7 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
     else if (node.type === 'loop_exit') detail = 'Exited the current loop';
     else if (node.type === 'save_result') detail = 'Output recorded in local execution history';
 
-    else if (node.type === 'file_read') { value=fs.readFileSync(workspacePath(node.config.path),'utf8'); detail='Read UTF-8 file from AAOS workspace'; }
+    else if (node.type === 'file_read') { const file=await readFileIntelligence(workspacePath(node.config.path)); value=file.text || JSON.stringify({name:file.name,kind:file.kind,capability:file.capability,metadata:file.metadata},null,2); detail='Read '+file.name+' ('+file.kind+', '+file.capability+')'; }
     else if (node.type === 'file_write') { const target=workspacePath(node.config.path); fs.mkdirSync(path.dirname(target),{recursive:true}); const raw=node.config.content ?? (typeof value==='string'?value:JSON.stringify(value,null,2)); fs.writeFileSync(target,String(raw),'utf8'); value={path:path.relative(workspace,target),bytes:Buffer.byteLength(String(raw))}; detail='Wrote file inside AAOS workspace'; }
     else if (node.type === 'file_list') { const target=workspacePath(node.config.path||'.'); if(!fs.existsSync(target))throw new Error('Workspace folder does not exist'); value=fs.readdirSync(target,{withFileTypes:true}).map(entry=>({name:entry.name,type:entry.isDirectory()?'folder':'file'})); detail='Listed AAOS workspace folder'; }
     else if (node.type === 'csv_parse') { value=parseCsv(node.config.csv ?? (typeof value==='string'?value:JSON.stringify(value))); detail='Parsed CSV rows locally'; }
