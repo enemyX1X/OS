@@ -3,6 +3,9 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const execFileAsync = promisify(execFile);
 import { DatabaseSync } from 'node:sqlite';
 import { normalizeWorkflow, executeGraph } from './graph.js';
 import { putSecret, getSecret, deleteSecret, listSecrets } from './vault.js';
@@ -31,6 +34,19 @@ db.exec(`
 `);
 
 const oauthStates = new Map();
+const approvedFilesPath=path.join(dataDir,'approved-files.json');
+let approvedFiles=new Set();
+try{approvedFiles=new Set(JSON.parse(fs.readFileSync(approvedFilesPath,'utf8')));}catch{}
+function rememberApprovedFile(file){approvedFiles.add(path.resolve(file));fs.writeFileSync(approvedFilesPath,JSON.stringify([...approvedFiles],null,2),{mode:0o600});}
+async function nativeFileDialog(mode='open'){
+ if(process.platform==='win32'){
+  const script=mode==='save'?'Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.SaveFileDialog; $d.Filter=\'All files (*.*)|*.*\'; $d.Title=\'AAOS - Choose output file\'; if($d.ShowDialog() -eq \'OK\'){[Console]::Write($d.FileName)}':'Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.OpenFileDialog; $d.Filter=\'All files (*.*)|*.*\'; $d.Title=\'AAOS - Select local file\'; $d.Multiselect=$false; if($d.ShowDialog() -eq \'OK\'){[Console]::Write($d.FileName)}';
+  const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-STA','-Command',script],{windowsHide:true,timeout:120000,maxBuffer:1024*1024});return stdout.trim()||null;
+ }
+ const command=process.platform==='darwin'?(mode==='save'?'osascript':['osascript','-e','POSIX path of (choose file)']):'zenity';
+ if(process.platform==='darwin'){const args=mode==='save'?['-e','POSIX path of (choose file name)']:['-e','POSIX path of (choose file)'];const {stdout}=await execFileAsync('osascript',args,{timeout:120000});return stdout.trim()||null;}
+ const args=mode==='save'?['--file-selection','--save','--confirm-overwrite']:['--file-selection'];const {stdout}=await execFileAsync(command,args,{timeout:120000});return stdout.trim()||null;
+}
 const extraOrigins = (process.env.AAOS_WEB_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean);
 const allowedOrigin = (origin) => {
   if (!origin) return true;
@@ -137,6 +153,12 @@ const server = http.createServer(async (req, res) => {
   const supplied = req.headers['x-aaos-token'];
   if (typeof supplied !== 'string' || supplied !== token) return json(res, 401, { error:'Pair local engine first' });
 
+  if(req.method==='POST'&&url.pathname==='/files/pick'){
+    try{const body=await readBody(req);const selected=await nativeFileDialog(body.mode==='save'?'save':'open');if(!selected)return json(res,200,{cancelled:true});const resolved=path.resolve(selected);if(body.mode!=='save'&&!fs.statSync(resolved).isFile())throw new Error('Select a file, not a folder');if(body.mode!=='save')rememberApprovedFile(resolved);return json(res,200,{cancelled:false,path:resolved,name:path.basename(resolved),extension:path.extname(resolved).toLowerCase(),size:body.mode==='save'?null:fs.statSync(resolved).size});}catch(error){return json(res,400,{error:error.message||'Native file picker failed. On Linux, install zenity.'});}
+  }
+  if(req.method==='POST'&&url.pathname==='/files/inspect'){
+    try{const body=await readBody(req);const target=path.resolve(String(body.path||''));if(!approvedFiles.has(target)&&!target.startsWith(path.join(os.homedir(),'.aaos','workspace')+path.sep))throw new Error('Choose this file using Browse before inspecting it');const stat=fs.statSync(target);if(!stat.isFile())throw new Error('Selected path is not a file');const ext=path.extname(target).toLowerCase();let preview=null,sheets=[];if(['.xlsx','.xls','.xlsm','.xlsb','.ods'].includes(ext)){const x=await import('xlsx');const XLSX=x.default||x;const wb=XLSX.readFile(target,{bookSheets:false});sheets=wb.SheetNames;const first=wb.Sheets[sheets[0]];preview=first?XLSX.utils.sheet_to_json(first,{header:1,defval:'',range:0}).slice(0,10):[];}else if(ext==='.csv'||ext==='.tsv'||ext==='.txt'){preview=fs.readFileSync(target,'utf8').split(/\\r?\\n/).slice(0,10);}return json(res,200,{name:path.basename(target),path:target,extension:ext,size:stat.size,modifiedAt:stat.mtime.toISOString(),kind:ext==='.pdf'?'document':ext.startsWith('.xls')||ext==='.ods'?'spreadsheet':['.png','.jpg','.jpeg','.gif','.webp','.bmp','.svg'].includes(ext)?'image':ext==='.zip'||ext==='.7z'||ext==='.rar'?'archive':'file',sheets,preview});}catch(error){return json(res,400,{error:error.message||'Could not inspect selected file'});}
+  }
   if(req.method==='GET'&&url.pathname==='/integrations')return json(res,200,listSecrets());
   const integrationMatch=url.pathname.match(/^\/integrations\/(google|slack|openai|anthropic|postgres|mysql|sqlite)(?:\/(credentials|oauth\/start|test))?$/);
   if(integrationMatch){
