@@ -54,10 +54,10 @@ test('returns a safe unknown classification for unrecognized text', () => {
 });
 
 test('extracts comma-delimited CSV tables and contract dates', () => {
-  const csv = analyzeDocumentText('Description,Qty,Rate,Amount\\nBolts,20,5,100\\nNuts,10,3,30');
+  const csv = analyzeDocumentText(`Description,Qty,Rate,Amount\nBolts,20,5,100\nNuts,10,3,30`);
   assert.equal(csv.lineItems.length, 2);
   assert.equal(csv.lineItems[0].Description, 'Bolts');
-  const contract = analyzeDocumentText('SERVICE AGREEMENT\\nEffective Date: 01/01/2027\\nExpiry Date: 31/12/2027\\nContract Value: INR 250000');
+  const contract = analyzeDocumentText(`SERVICE AGREEMENT\nEffective Date: 01/01/2027\nExpiry Date: 31/12/2027\nContract Value: INR 250000`);
   assert.equal(contract.documentType, 'contract');
   assert.equal(contract.fields.effectiveDate.value, '01/01/2027');
   assert.equal(contract.fields.expiryDate.value, '31/12/2027');
