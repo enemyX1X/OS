@@ -4,6 +4,11 @@ const FIELD_PATTERNS = {
   receiptNumber: [/\b(?:receipt|transaction)\s*(?:no\.?|number|#|:)\s*([A-Z0-9][A-Z0-9\/-]{2,})/i],
   supplierName: [/\b(?:supplier|vendor|sold by|issued by|from)\s*:?\s*([^\n]{2,100})/i],
   invoiceDate: [/\b(?:invoice date|bill date|date)\s*:?\s*(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})/i],
+  documentDate: [/\b(?:document date|order date|receipt date|date issued)\s*:?\s*(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})/i],
+  effectiveDate: [/\b(?:effective date|commencement date|starts on)\s*:?\s*(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})/i],
+  expiryDate: [/\b(?:expiry date|expiration date|expires on|end date)\s*:?\s*(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})/i],
+  buyerName: [/\b(?:buyer|customer|bill to|ship to)\s*:?\s*([^\n]{2,100})/i],
+  contractValue: [/\b(?:contract value|agreement value|total consideration)\s*[: ]\s*(?:INR|USD|EUR|₹|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i],
   dueDate: [/\b(?:due date|payment due)\s*:?\s*(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})/i],
   subtotal: [/\b(?:sub ?total|taxable value)\s*[: ]\s*(?:INR|USD|EUR|₹|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i],
   taxAmount: [/\b(?:total tax|tax amount|GST|IGST|CGST|SGST|VAT)\s*(?:\([^)]*\))?\s*[: ]\s*(?:INR|USD|EUR|₹|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i],
@@ -43,12 +48,12 @@ function extractTables(text) {
   const tables = [];
   for (let i=0;i<rows.length;i++) {
     const line = rows[i];
-    const split = line.includes('|') ? line.split('|').map(x=>x.trim()).filter(Boolean) : line.includes('\t') ? line.split('\t').map(x=>x.trim()) : null;
+    const split = line.includes('|') ? line.split('|').map(x=>x.trim()).filter(Boolean) : line.includes('\t') ? line.split('\t').map(x=>x.trim()) : line.includes(',') ? line.split(',').map(x=>x.trim().replace(/^\"|\"$/g,'')) : null;
     if (split && split.length >= 2) {
       const block = [split];
       let j=i+1;
       while(j<rows.length) {
-        const next = rows[j].includes('|') ? rows[j].split('|').map(x=>x.trim()).filter(Boolean) : rows[j].includes('\t') ? rows[j].split('\t').map(x=>x.trim()) : null;
+        const next = rows[j].includes('|') ? rows[j].split('|').map(x=>x.trim()).filter(Boolean) : rows[j].includes('\t') ? rows[j].split('\t').map(x=>x.trim()) : rows[j].includes(',') ? rows[j].split(',').map(x=>x.trim().replace(/^\"|\"$/g,'')) : null;
         if (!next || next.length < 2) break;
         block.push(next); j++;
       }
