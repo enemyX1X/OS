@@ -98,7 +98,7 @@ function ocrSettings() {
   return { languages, tessdataDir, available: compressed || plain, gzip: compressed };
 }
 function ocrUnavailableMessage(settings = ocrSettings()) {
-  return 'Local OCR language data is not installed. Place ' + settings.languages.map(language => language + '.traineddata.gz').join(' and ') + ' in ' + settings.tessdataDir + '. See docs/integrations.md → Local OCR setup. OCR never uploads your file.';
+  return 'Local OCR language data is not installed. Place ' + settings.languages.map(language => language + '.traineddata or ' + language + '.traineddata.gz').join(' and ') + ' in ' + settings.tessdataDir + '. See docs/integrations.md → Local OCR setup. OCR never uploads your file.';
 }
 async function withOcrWorker(callback) {
   const settings = ocrSettings();
