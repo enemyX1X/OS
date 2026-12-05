@@ -377,7 +377,7 @@ test('compares an invoice to a purchase order and requires approval to register 
  fs.writeFileSync(invoicePath,invoiceText);
  fs.writeFileSync(poPath,poText);
  const build=config=>normalizeWorkflow({name:'Invoice to PO match',nodes:[
-  node('start','manual_trigger'),node('match','invoice_match',{invoicePath,purchaseOrderPath,...config}),node('save','save_result')
+  node('start','manual_trigger'),node('match','invoice_match',{invoicePath,purchaseOrderPath:poPath,...config}),node('save','save_result')
  ],edges:[edge('start','match'),edge('match','save')]});
  try{
   const first=await executeGraph(build({}),undefined,{invoiceRegisterPath:path.join(temp,'invoice-register.sqlite')});
