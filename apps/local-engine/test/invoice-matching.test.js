@@ -37,8 +37,8 @@ test('flags supplier and purchase order reference mismatches', () => {
 
 test('flags quantity, rate and amount differences on line items', () => {
   const po = purchaseOrder();
-  po.lineItems[0].Qty = '12';
-  po.lineItems[0].Rate = '110';
+  po.lineItems[0].Quantity = '12';
+  po.lineItems[0].UnitPrice = '110';
   const result = compareInvoiceToPurchaseOrder(invoice(), po);
   assert.equal(result.lineItemComparisons[0].status, 'mismatch');
   assert.ok(result.validation.warnings.some(item => item.code === 'line_item_value_mismatch'));
