@@ -364,3 +364,29 @@ test('rejects malformed and excessively nested condition trees before execution'
  for(let i=0;i<10;i++)nested={type:'group',logic:'AND',conditions:[nested]};
  assert.throws(()=>normalizeWorkflow(makeWorkflow(nested)),/nested up to 8 levels/);
 });
+
+
+test('compares an invoice to a purchase order and requires approval to register it',async()=>{
+ const workspace=path.join(os.homedir(),'.aaos','workspace');
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'aaos-invoice-register-'));
+ const invoicePath=path.join(workspace,'aaos-test-invoice-INV-2001.txt');
+ const poPath=path.join(workspace,'aaos-test-po-PO-2001.txt');
+ const invoiceText='TAX INVOICE\nInvoice No: INV-2001\nPurchase Order No: PO-2001\nSupplier: Northwind Ltd\nInvoice Date: 01/12/2026\nSubtotal: 1000\nGST: 180\nGrand Total: 1180\nDescription | Qty | Rate | Amount\nIndustrial bolts | 10 | 100 | 1000';
+ const poText='PURCHASE ORDER\nPO No: PO-2001\nSupplier: Northwind Ltd\nSubtotal: 1000\nGST: 180\nTotal: 1180\nDescription | Qty | Rate | Amount\nIndustrial bolts | 10 | 100 | 1000';
+ fs.mkdirSync(workspace,{recursive:true});
+ fs.writeFileSync(invoicePath,invoiceText);
+ fs.writeFileSync(poPath,poText);
+ const build=config=>normalizeWorkflow({name:'Invoice to PO match',nodes:[
+  node('start','manual_trigger'),node('match','invoice_match',{invoicePath,purchaseOrderPath,...config}),node('save','save_result')
+ ],edges:[edge('start','match'),edge('match','save')]});
+ try{
+  const first=await executeGraph(build({}),undefined,{invoiceRegisterPath:path.join(temp,'invoice-register.sqlite')});
+  assert.equal(first.steps[1].output.comparison.status,'matched');
+  assert.equal(first.steps[1].output.registered,false);
+  const approved=await executeGraph(build({approveMatch:'true',registerInvoice:'true'}),undefined,{invoiceRegisterPath:path.join(temp,'invoice-register.sqlite')});
+  assert.equal(approved.steps[1].output.registered,true);
+  await assert.rejects(()=>executeGraph(build({approveMatch:'true',registerInvoice:'true'}),undefined,{invoiceRegisterPath:path.join(temp,'invoice-register.sqlite')}),/already registered/);
+ }finally{
+  fs.rmSync(invoicePath,{force:true});fs.rmSync(poPath,{force:true});fs.rmSync(temp,{recursive:true,force:true});
+ }
+});
