@@ -11,6 +11,7 @@ import { normalizeWorkflow, executeGraph } from './graph.js';
 import { putSecret, getSecret, deleteSecret, listSecrets } from './vault.js';
 import { readFileIntelligence } from './file-intelligence.js';
 import { analyzeDocumentText } from './document-intelligence.js';
+import { compareInvoiceToPurchaseOrder } from './invoice-matching.js';
 
 const port = Number(process.env.AAOS_PORT || 4317);
 const host = '127.0.0.1';
@@ -32,6 +33,11 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS workflows (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, definition TEXT NOT NULL,
     updated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS aaos_invoice_register (
+    supplier_key TEXT NOT NULL, invoice_number_key TEXT NOT NULL, invoice_number TEXT NOT NULL,
+    supplier TEXT, po_number TEXT, total_amount REAL, invoice_date TEXT, source_path TEXT,
+    registered_at TEXT NOT NULL, PRIMARY KEY(supplier_key, invoice_number_key)
   );
 `);
 
@@ -169,6 +175,29 @@ const server = http.createServer(async (req, res) => {
       const analysis=analyzeDocumentText(file.text,{confidenceThreshold:Number(body.confidenceThreshold)||0.8});
       return json(res,200,{source:{name:file.name,path:file.path,extension:file.extension,kind:file.kind,capability:file.capability,metadata:file.metadata},...analysis});
     }catch(error){return json(res,400,{error:error.message||'Document analysis failed'});}
+  }
+  if(req.method==='POST'&&url.pathname==='/documents/match'){
+    try{
+      const body=await readBody(req);
+      const workspaceRoot=path.resolve(process.env.AAOS_WORKSPACE||path.join(os.homedir(),'.aaos','workspace'));
+      const readApproved=async raw=>{
+        const target=path.resolve(String(raw||''));
+        if(!approvedFiles.has(target)&&!(target===workspaceRoot||target.startsWith(workspaceRoot+path.sep)))throw new Error('Choose both documents using Browse before comparing them');
+        const file=await readFileIntelligence(target,{ocr:body.ocr!==false,maxOcrPages:10});
+        if(!file.text)throw new Error('No text could be extracted from '+path.basename(target)+'. Enable local OCR for scanned documents.');
+        return {file,analysis:analyzeDocumentText(file.text,{confidenceThreshold:Number(body.confidenceThreshold)||0.8})};
+      };
+      const [invoice, purchaseOrder]=await Promise.all([readApproved(body.invoicePath),readApproved(body.purchaseOrderPath)]);
+      const supplierKey=String(invoice.analysis.fields.supplierName?.value||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+      const invoiceNumberKey=String(invoice.analysis.fields.invoiceNumber?.value||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+      const existing=invoiceNumberKey?db.prepare('SELECT invoice_number FROM aaos_invoice_register WHERE supplier_key=? AND invoice_number_key=?').all(supplierKey,invoiceNumberKey):[];
+      const comparison=compareInvoiceToPurchaseOrder(invoice.analysis,purchaseOrder.analysis,{existingInvoiceNumbers:existing.map(row=>row.invoice_number)});
+      return json(res,200,{
+        invoice:{source:{name:invoice.file.name,path:invoice.file.path,extension:invoice.file.extension,kind:invoice.file.kind,capability:invoice.file.capability,metadata:invoice.file.metadata},...invoice.analysis},
+        purchaseOrder:{source:{name:purchaseOrder.file.name,path:purchaseOrder.file.path,extension:purchaseOrder.file.extension,kind:purchaseOrder.file.kind,capability:purchaseOrder.file.capability,metadata:purchaseOrder.file.metadata},...purchaseOrder.analysis},
+        comparison
+      });
+    }catch(error){return json(res,400,{error:error.message||'Invoice comparison failed'});}
   }
   if(req.method==='POST'&&url.pathname==='/files/inspect'){
     try{
