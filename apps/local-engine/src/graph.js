@@ -4,8 +4,9 @@ import path from 'node:path';
 import { getSecret, putSecret } from './vault.js';
 import { readFileIntelligence } from './file-intelligence.js';
 import { analyzeDocumentText } from './document-intelligence.js';
+import { compareInvoiceToPurchaseOrder } from './invoice-matching.js';
 
-export const NODE_TYPES = new Set(['manual_trigger', 'read_capabilities', 'text', 'condition', 'switch', 'for_each', 'loop', 'loop_next', 'loop_exit', 'wait', 'filter_rows', 'variable_set', 'variable_increase', 'variable_decrease', 'data_table_create', 'data_table_filter', 'data_table_sort', 'data_table_to_json', 'json_to_data_table', 'list_create', 'list_add', 'list_remove', 'list_sort', 'list_merge', 'list_reverse', 'list_unique', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text', 'document_extract', 'file_read', 'file_write', 'file_list', 'csv_parse', 'csv_stringify', 'http_request', 'webhook_send', 'ai_agent', 'gsheets_read', 'gsheets_append', 'gsheets_update', 'excel_read', 'excel_write', 'gmail_search', 'gmail_read', 'gmail_draft', 'gmail_send', 'slack_read', 'slack_send', 'database_query']);
+export const NODE_TYPES = new Set(['manual_trigger', 'invoice_match', 'read_capabilities', 'text', 'condition', 'switch', 'for_each', 'loop', 'loop_next', 'loop_exit', 'wait', 'filter_rows', 'variable_set', 'variable_increase', 'variable_decrease', 'data_table_create', 'data_table_filter', 'data_table_sort', 'data_table_to_json', 'json_to_data_table', 'list_create', 'list_add', 'list_remove', 'list_sort', 'list_merge', 'list_reverse', 'list_unique', 'save_result', 'current_time', 'number', 'math', 'json_parse', 'text_uppercase', 'text_lowercase', 'text_length', 'join_text', 'document_extract', 'file_read', 'file_write', 'file_list', 'csv_parse', 'csv_stringify', 'http_request', 'webhook_send', 'ai_agent', 'gsheets_read', 'gsheets_append', 'gsheets_update', 'excel_read', 'excel_write', 'gmail_search', 'gmail_read', 'gmail_draft', 'gmail_send', 'slack_read', 'slack_send', 'database_query']);
 
 export function normalizeWorkflow(workflow) {
   if (!workflow || typeof workflow !== 'object') throw new Error('Workflow definition is required');
@@ -443,6 +444,38 @@ export async function executeGraph(definition, capabilityReader = () => ({ hostn
     else if (node.type === 'loop_exit') detail = 'Exited the current loop';
     else if (node.type === 'save_result') detail = 'Output recorded in local execution history';
 
+    else if (node.type === 'invoice_match') {
+      const invoicePath=workspacePath(node.config.invoicePath);
+      const purchaseOrderPath=workspacePath(node.config.purchaseOrderPath);
+      const invoiceFile=await readFileIntelligence(invoicePath);
+      const purchaseOrderFile=await readFileIntelligence(purchaseOrderPath);
+      if(!invoiceFile.text||!purchaseOrderFile.text)throw new Error('Both selected documents must contain extractable text. Enable local OCR for scanned files.');
+      const invoiceAnalysis=analyzeDocumentText(invoiceFile.text);
+      const purchaseOrderAnalysis=analyzeDocumentText(purchaseOrderFile.text);
+      const dataDir=process.env.AAOS_DATA_DIR||path.join(os.homedir(),'.aaos');
+      fs.mkdirSync(dataDir,{recursive:true});
+      const {DatabaseSync}=await import('node:sqlite');
+      const registerDb=new DatabaseSync(runtime.invoiceRegisterPath||path.join(dataDir,'aaos.sqlite'));
+      let comparison,registered=false;
+      try {
+        registerDb.exec('CREATE TABLE IF NOT EXISTS aaos_invoice_register (supplier_key TEXT NOT NULL, invoice_number_key TEXT NOT NULL, invoice_number TEXT NOT NULL, supplier TEXT, po_number TEXT, total_amount REAL, invoice_date TEXT, source_path TEXT, registered_at TEXT NOT NULL, PRIMARY KEY(supplier_key, invoice_number_key))');
+        const supplier=String(invoiceAnalysis.fields.supplierName?.value||'').trim();
+        const invoiceNumber=String(invoiceAnalysis.fields.invoiceNumber?.value||'').trim();
+        const supplierKey=supplier.toLowerCase().replace(/[^a-z0-9]+/g,'');
+        const invoiceNumberKey=invoiceNumber.toLowerCase().replace(/[^a-z0-9]+/g,'');
+        const existing=invoiceNumberKey?registerDb.prepare('SELECT invoice_number FROM aaos_invoice_register WHERE supplier_key=? AND invoice_number_key=?').all(supplierKey,invoiceNumberKey):[];
+        comparison=compareInvoiceToPurchaseOrder(invoiceAnalysis,purchaseOrderAnalysis,{existingInvoiceNumbers:existing.map(row=>row.invoice_number)});
+        if((comparison.validation.reviewRequired||node.config.registerInvoice==='true')&&node.config.approveMatch!=='true')throw new Error('Invoice comparison requires explicit human approval. Review both documents and the comparison report before continuing.');
+        if(node.config.registerInvoice==='true'){
+          if(comparison.duplicate)throw new Error('This invoice is already registered. Duplicate invoices cannot be registered again.');
+          if(!supplierKey||!invoiceNumberKey)throw new Error('A supplier and invoice number are required before registering this invoice.');
+          registerDb.prepare('INSERT INTO aaos_invoice_register (supplier_key,invoice_number_key,invoice_number,supplier,po_number,total_amount,invoice_date,source_path,registered_at) VALUES (?,?,?,?,?,?,?,?,?)').run(supplierKey,invoiceNumberKey,invoiceNumber,supplier,String(comparison.purchaseOrderNumber||''),comparison.totals.invoiceTotal, String(invoiceAnalysis.fields.invoiceDate?.value||''),invoicePath,new Date().toISOString());
+          registered=true;
+        }
+      } finally { registerDb.close(); }
+      value={invoice:{source:{name:invoiceFile.name,path:invoiceFile.path},...invoiceAnalysis},purchaseOrder:{source:{name:purchaseOrderFile.name,path:purchaseOrderFile.path},...purchaseOrderAnalysis},comparison,registered};
+      detail='Compared invoice '+(comparison.invoiceNumber||'(number not found)')+' with PO '+(comparison.purchaseOrderNumber||'(number not found)')+': '+comparison.summary+(registered?'; added to local duplicate register':'');
+    }
     else if (node.type === 'document_extract') { const file=await readFileIntelligence(workspacePath(node.config.path)); if(!file.text)throw new Error('Selected file has no extractable text. Enable local OCR for scanned documents or choose a supported document.'); const analysis=analyzeDocumentText(file.text); if(analysis.validation.reviewRequired&&node.config.approveReview!=='true')throw new Error('Document extraction requires human review. Inspect the document in Workflow Studio and explicitly approve the extracted values before continuing.'); const mapped={}; for(const [key,target] of Object.entries(node.config)){if(key.startsWith('map_')&&String(target||'').trim()){const field=key.slice(4);if(analysis.fields[field]?.value!=null)mapped[String(target).trim().slice(0,80)]=analysis.fields[field].value;}} value={source:{name:file.name,path:file.path,kind:file.kind,capability:file.capability},...analysis,mapped}; detail='Classified '+value.documentType+' document; extracted '+Object.values(value.fields).filter(f=>f.value).length+' fields and '+value.lineItems.length+' line items'+(value.validation.reviewRequired?'; human review required':' ; validation passed'); }
     else if (node.type === 'file_read') { const file=await readFileIntelligence(workspacePath(node.config.path)); value=file.text || JSON.stringify({name:file.name,kind:file.kind,capability:file.capability,metadata:file.metadata},null,2); detail='Read '+file.name+' ('+file.kind+', '+file.capability+')'; }
     else if (node.type === 'file_write') { const target=workspacePath(node.config.path); fs.mkdirSync(path.dirname(target),{recursive:true}); const raw=node.config.content ?? (typeof value==='string'?value:JSON.stringify(value,null,2)); fs.writeFileSync(target,String(raw),'utf8'); value={path:path.relative(workspace,target),bytes:Buffer.byteLength(String(raw))}; detail='Wrote file inside AAOS workspace'; }
