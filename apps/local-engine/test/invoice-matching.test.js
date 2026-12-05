@@ -46,8 +46,8 @@ test('flags quantity, rate and amount differences on line items', () => {
 
 test('flags tax and total discrepancies', () => {
   const po = purchaseOrder();
-  po.fields.taxAmount.value = '150';
-  po.fields.totalAmount.value = '1150';
+  po.fields.taxAmount.value = '150'; po.fields.taxAmount.numericValue = 150;
+  po.fields.totalAmount.value = '1150'; po.fields.totalAmount.numericValue = 1150;
   const result = compareInvoiceToPurchaseOrder(invoice(), po);
   assert.ok(result.validation.warnings.some(item => item.field === 'taxAmount'));
   assert.ok(result.validation.warnings.some(item => item.field === 'totalAmount'));
