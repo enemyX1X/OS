@@ -21,6 +21,18 @@ A local-first automation workspace. The hosted web app is a control panel; the u
 - npm 10+
 - Git (for repository creation)
 
+## One-click Windows setup
+
+Double-click `AAOS-SETUP.bat` in the repository root to open the Setup Center. It can:
+
+- Download local OCR language models (English, Hindi, German, French or Spanish) into `%USERPROFILE%\\.aaos\\tessdata`.
+- Install the official Ollama Windows application through `winget`, after confirmation.
+- Open the AAOS data folder and check basic prerequisites.
+
+The OCR installer skips models that already exist, validates the language selection and checks that downloads are not unexpectedly small. Restart the local engine after installing OCR models. Ollama model downloads are deliberately separate because individual AI models can require several gigabytes.
+
+The Workflow Studio also provides a **Windows setup (.bat)** download control. Windows may display a security prompt for downloaded batch files; inspect the script and run it only if you trust its source.
+
 ## Run on Windows
 
 Open PowerShell in this folder:

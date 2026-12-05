@@ -13,3 +13,5 @@ button.nav{border:0;width:100%;text-align:left;background:transparent;cursor:poi
 .workflow-picker-controls button:disabled{opacity:.45;cursor:not-allowed}
 .workflow-picker-hint{display:block;color:#7e91a8;font-size:9px;margin-top:8px}
 @media(max-width:700px){.workflow-picker-card{align-items:stretch;flex-direction:column}.workflow-picker-controls{min-width:0;flex-direction:column;align-items:stretch}.workflow-picker-controls select,.workflow-picker-controls button{width:100%;justify-content:center}}
+
+.connect-form{align-items:center}.connect-form .connect-primary{min-width:160px;justify-content:center}.connect-hint{font-size:9px;color:#8293a9;line-height:1.5}
